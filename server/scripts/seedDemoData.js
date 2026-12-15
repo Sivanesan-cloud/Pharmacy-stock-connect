@@ -1,0 +1,20 @@
+import 'dotenv/config';
+import { env } from '../src/config/env.js';
+import { connectDB } from '../src/config/db.js';
+import User from '../src/models/User.js';
+import Shop from '../src/models/Shop.js';
+import { ROLES } from '../src/utils/constants.js';
+
+if (env.NODE_ENV === 'production') throw new Error('Demo data seeding is disabled in production');
+if (!process.env.SEED_DEMO_PASSWORD) throw new Error('SEED_DEMO_PASSWORD is required');
+await connectDB();
+const password = process.env.SEED_DEMO_PASSWORD;
+let owner = await User.findOne({ email: 'demo.owner@pharmastock.local' });
+if (!owner) owner = await User.create({ name: 'Demo Owner', email: 'demo.owner@pharmastock.local', password, role: ROLES.OWNER, phone: '9876543210' });
+let shop = await Shop.findOne({ registrationNumber: 'DEMO-PHARMACY-001' });
+if (!shop) shop = await Shop.create({ shopName: 'Demo Pharmacy', registrationNumber: 'DEMO-PHARMACY-001', ownerId: owner._id, phone: '9876543210', address: { line1: 'Demo Street', city: 'Chennai', state: 'Tamil Nadu', pincode: '600001' } });
+let employee = await User.findOne({ email: 'demo.employee@pharmastock.local' });
+if (!employee) employee = await User.create({ name: 'Demo Employee', email: 'demo.employee@pharmastock.local', password, role: ROLES.EMPLOYEE, phone: '9876543211', shopIds: [shop._id] });
+console.log(`Demo owner: ${owner.email}`);
+console.log(`Demo employee: ${employee.email}`);
+process.exit(0);

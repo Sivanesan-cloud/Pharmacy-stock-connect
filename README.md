@@ -11,7 +11,7 @@ Phase 1–2 foundation for a multi-store pharmacy system: React/Vite frontend an
 
 ## Scripts
 
-- Server: `npm run dev`, `npm start`, `npm test`, `npm run seed:admin`
+- Server: `npm run dev`, `npm start`, `npm test`, `npm run seed:admin`, `npm run seed:demo`
 - Client: `npm run dev`, `npm run build`
 
 ## Environment
@@ -31,4 +31,21 @@ Server requires `PORT`, `NODE_ENV`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN
 
 ## Roadmap
 
-Phase 1: project foundation and database connection. Phase 2: users and authentication (implemented). Later phases will add shops, inventory, sales, purchasing, verification, distributor workflows and notifications.
+Phase 1: project foundation and database connection. Phase 2: users and authentication (implemented). Phase 3: shop and workforce management (implemented). Later phases will add inventory, sales, purchasing, verification, distributor workflows and notifications.
+
+## Phase 3: shops and assignments
+
+All endpoints below are protected and begin with `/api/v1`.
+
+| Endpoint | Access |
+| --- | --- |
+| `POST /shops`, `PATCH /shops/:id/status` | Super admin |
+| `GET /shops`, `GET /shops/:id` | Scoped by role |
+| `PATCH /shops/:id` | Super admin; owning owner (limited fields) |
+| `POST/GET/PATCH /shops/:id/employees` | Super admin or owning owner |
+| `POST/GET/DELETE /shops/:id/agents` | Super admin or owning owner |
+| `GET /users?role=owner\|agent` | Super admin |
+
+Access is centralized for future shop-scoped features. A super admin sees all shops; owners see shops where `Shop.ownerId` matches; employees see only `User.shopIds`; agents see only shops containing their id in `Shop.assignedAgents`; distributors cannot access shops. Inactive shops are readable only by their owner and super admins.
+
+Single sources of truth: `Shop.ownerId` defines ownership, `User.shopIds` defines employee assignment (one shop currently, represented as an array), and `Shop.assignedAgents` defines agent assignment. Shops and users are soft-deactivated with `isActive`, never deleted. Run `SEED_DEMO_PASSWORD=... npm run seed:demo` in development to add idempotent demo users and a shop; it refuses production.
