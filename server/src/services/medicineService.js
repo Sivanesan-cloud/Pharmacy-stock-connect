@@ -1,0 +1,8 @@
+import Medicine from '../models/Medicine.js'; import ApiError from '../utils/ApiError.js'; import { ROLES } from '../utils/constants.js';
+const fields = ['medicineName','brandName','genericName','category','manufacturer','strength','dosageForm','barcode','requiresPrescription','scheduleType','hsnCode','gstRatePercent','isActive'];
+const page = async (query, pageNumber=1, limit=20) => ({ items: await query.skip((pageNumber-1)*limit).limit(limit), pagination: { page:pageNumber, limit, total:await query.model.countDocuments(query.getFilter()) } });
+export const create = async (user, payload) => Medicine.create({ ...payload, createdBy: user._id });
+export const list = async (filters) => { const q={}; if(filters.q)q.$text={$search:filters.q}; if(filters.category)q.category=filters.category; if(filters.isActive!==undefined)q.isActive=filters.isActive; if(filters.requiresPrescription!==undefined)q.requiresPrescription=filters.requiresPrescription; return page(Medicine.find(q).sort({medicineName:1}),filters.page||1,filters.limit||20); };
+export const get = async (id) => { const medicine=await Medicine.findById(id); if(!medicine)throw new ApiError(404,'Medicine not found'); return medicine; };
+export const update = async (user,id,payload) => { const medicine=await get(id); if(user.role!==ROLES.SUPER_ADMIN && String(medicine.createdBy)!==String(user._id))throw new ApiError(403,'You are not authorized to update this medicine'); fields.forEach(key=>{if(payload[key]!==undefined)medicine[key]=payload[key]}); await medicine.save(); return medicine; };
+export const setStatus=async(id,isActive)=>{const medicine=await get(id);medicine.isActive=isActive;await medicine.save();return medicine;};
