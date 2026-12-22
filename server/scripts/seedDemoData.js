@@ -3,6 +3,9 @@ import { env } from '../src/config/env.js';
 import { connectDB } from '../src/config/db.js';
 import User from '../src/models/User.js';
 import Shop from '../src/models/Shop.js';
+import Medicine from '../src/models/Medicine.js';
+import Inventory from '../src/models/Inventory.js';
+import ShopMedicineSettings from '../src/models/ShopMedicineSettings.js';
 import { ROLES } from '../src/utils/constants.js';
 
 if (env.NODE_ENV === 'production') throw new Error('Demo data seeding is disabled in production');
@@ -15,6 +18,17 @@ let shop = await Shop.findOne({ registrationNumber: 'DEMO-PHARMACY-001' });
 if (!shop) shop = await Shop.create({ shopName: 'Demo Pharmacy', registrationNumber: 'DEMO-PHARMACY-001', ownerId: owner._id, phone: '9876543210', address: { line1: 'Demo Street', city: 'Chennai', state: 'Tamil Nadu', pincode: '600001' } });
 let employee = await User.findOne({ email: 'demo.employee@pharmastock.local' });
 if (!employee) employee = await User.create({ name: 'Demo Employee', email: 'demo.employee@pharmastock.local', password, role: ROLES.EMPLOYEE, phone: '9876543211', shopIds: [shop._id] });
+const catalogue = ['Paracetamol','Amoxicillin','Cetirizine','Azithromycin','Pantoprazole','Metformin','Amlodipine','ORS Powder','Cough Syrup','Vitamin D3'];
+const medicines = [];
+for (const [index, medicineName] of catalogue.entries()) {
+  let medicine = await Medicine.findOne({ medicineName, createdBy: owner._id });
+  if (!medicine) medicine = await Medicine.create({ medicineName, brandName: `Demo ${medicineName}`, strength: index % 2 ? '500mg' : '10mg', dosageForm: index === 8 ? 'syrup' : index === 7 ? 'powder' : 'tablet', createdBy: owner._id });
+  medicines.push(medicine);
+}
+const date = (days) => new Date(Date.now() + days * 86400000);
+const batches = [[medicines[0], 'DEMO-PCM-OLD', date(-5), 3], [medicines[0], 'DEMO-PCM-NEW', date(365), 5], [medicines[1], 'DEMO-AMX-20', date(20), 8], [medicines[2], 'DEMO-CET-365', date(365), 25], [medicines[3], 'DEMO-AZI-365', date(365), 4]];
+for (const [medicine, batchNumber, expiryDate, availableQuantity] of batches) await Inventory.updateOne({ shopId: shop._id, medicineId: medicine._id, batchNumber }, { $setOnInsert: { shopId: shop._id, medicineId: medicine._id, batchNumber, expiryDate, purchasePricePaise: 5000, mrpPaise: 7500, sellingPricePaise: 6500, availableQuantity, isActive: true } }, { upsert: true });
+for (const medicine of medicines.slice(0, 5)) await ShopMedicineSettings.updateOne({ shopId: shop._id, medicineId: medicine._id }, { $setOnInsert: { shopId: shop._id, medicineId: medicine._id, minimumStock: 10, targetStock: 30 } }, { upsert: true });
 console.log(`Demo owner: ${owner.email}`);
 console.log(`Demo employee: ${employee.email}`);
 process.exit(0);

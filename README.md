@@ -50,6 +50,19 @@ Access is centralized for future shop-scoped features. A super admin sees all sh
 
 Single sources of truth: `Shop.ownerId` defines ownership, `User.shopIds` defines employee assignment (one shop currently, represented as an array), and `Shop.assignedAgents` defines agent assignment. Shops and users are soft-deactivated with `isActive`, never deleted. Run `SEED_DEMO_PASSWORD=... npm run seed:demo` in development to add idempotent demo users and a shop; it refuses production.
 
+## Phase 5: POS billing and invoices
+
+Sales live under `/api/v1/sales`. Employees may sell only from their assigned active shop; owners and super admins may sell and review shop-wide sales. Each `POST /sales` requires an `Idempotency-Key`, is committed together with stock deductions, `SALE` ledger rows, and the financial-year invoice counter, and is immutable after creation.
+
+The API accepts only medicine IDs, quantities, optional batch IDs, and customer/prescription data. It determines eligible FEFO batches, prices, GST, and totals itself. Batch selling prices are GST-inclusive: each line derives taxable value as `round(total × 100 / (100 + GST%))`; GST is the remaining paise, split into CGST using floor division and SGST as the remainder. Thus every line and invoice total adds up exactly in integer paise.
+
+| Endpoint | Access |
+| --- | --- |
+| `POST /sales` | Assigned employee, owner, super admin |
+| `GET /sales/:shopId/sellable` | Assigned employee, owner, super admin |
+| `GET /sales/:shopId`, `GET /sales/invoice/:id` | Employee own sales; owner/super admin all shop sales |
+| `GET /sales/:shopId/daily`, `GET /sales/:shopId/monthly` | Owner, super admin |
+
 ## Phase 4: catalogue and stock
 
 `/api/v1/medicines` provides the global medicine catalogue (owners and super admins write; employees and agents can read). Shop-scoped inventory is under `/api/v1/inventory`: batches, low-stock, expiring, ledger and settings all require shop access. Money is always integer paise at the API boundary. Stock is held only in batches; minimum/target thresholds are per shop and medicine, aggregating non-expired batches. Every quantity change appends a signed ledger row (`+` adds stock, `-` removes it); the ledger is read-only. Employees may read inventory only—stock corrections are owner adjustments now and Phase 6 verification later.
