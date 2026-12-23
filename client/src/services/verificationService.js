@@ -1,0 +1,11 @@
+import api from './api';
+const data = r => r.data.data;
+export const startVerification = payload => api.post('/verifications', payload).then(data);
+export const listVerifications = (shopId, params={}) => api.get(`/verifications/shop/${shopId}`, { params }).then(data);
+export const verificationStatus = shopId => api.get(`/verifications/shop/${shopId}/status`).then(data);
+export const getVerification = id => api.get(`/verifications/${id}`).then(data);
+export const saveCounts = (id, counts) => api.put(`/verifications/${id}/counts`, { counts }).then(data);
+export const submitVerification = id => api.post(`/verifications/${id}/submit`).then(data);
+export const approveVerification = (id, payload={}) => api.post(`/verifications/${id}/approve`, payload).then(data);
+export const rejectVerification = (id, payload) => api.post(`/verifications/${id}/reject`, payload).then(data);
+export const cancelVerification = id => api.post(`/verifications/${id}/cancel`).then(data);

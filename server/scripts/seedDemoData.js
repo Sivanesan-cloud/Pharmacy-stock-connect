@@ -6,6 +6,7 @@ import Shop from '../src/models/Shop.js';
 import Medicine from '../src/models/Medicine.js';
 import Inventory from '../src/models/Inventory.js';
 import ShopMedicineSettings from '../src/models/ShopMedicineSettings.js';
+import StockVerification from '../src/models/StockVerification.js';
 import { ROLES } from '../src/utils/constants.js';
 
 if (env.NODE_ENV === 'production') throw new Error('Demo data seeding is disabled in production');
@@ -29,6 +30,13 @@ const date = (days) => new Date(Date.now() + days * 86400000);
 const batches = [[medicines[0], 'DEMO-PCM-OLD', date(-5), 3], [medicines[0], 'DEMO-PCM-NEW', date(365), 5], [medicines[1], 'DEMO-AMX-20', date(20), 8], [medicines[2], 'DEMO-CET-365', date(365), 25], [medicines[3], 'DEMO-AZI-365', date(365), 4]];
 for (const [medicine, batchNumber, expiryDate, availableQuantity] of batches) await Inventory.updateOne({ shopId: shop._id, medicineId: medicine._id, batchNumber }, { $setOnInsert: { shopId: shop._id, medicineId: medicine._id, batchNumber, expiryDate, purchasePricePaise: 5000, mrpPaise: 7500, sellingPricePaise: 6500, availableQuantity, isActive: true } }, { upsert: true });
 for (const medicine of medicines.slice(0, 5)) await ShopMedicineSettings.updateOne({ shopId: shop._id, medicineId: medicine._id }, { $setOnInsert: { shopId: shop._id, medicineId: medicine._id, minimumStock: 10, targetStock: 30 } }, { upsert: true });
+if (!await StockVerification.exists({ shopId: shop._id, verificationNumber: 'VER-DEMO-000001' })) {
+  const demoBatches = await Inventory.find({ shopId: shop._id }).limit(2).populate('medicineId');
+  if (demoBatches.length === 2) {
+    const lines = demoBatches.map((batch, index) => { const variance = index === 0 ? -1 : 1; return { inventoryId: batch._id, medicineId: batch.medicineId._id, medicineName: batch.medicineId.medicineName, brandName: batch.medicineId.brandName, strength: batch.medicineId.strength, batchNumber: batch.batchNumber, expiryDate: batch.expiryDate, purchasePricePaise: batch.purchasePricePaise, systemQuantityAtStart: batch.availableQuantity, countedQuantity: Math.max(0, batch.availableQuantity + variance), systemQuantityAtSubmit: batch.availableQuantity, variance, varianceValuePaise: variance * batch.purchasePricePaise, reason: index === 0 ? 'damaged' : 'data_entry_error', lineStatus: 'variance' }; });
+    await StockVerification.create({ shopId: shop._id, verificationNumber: 'VER-DEMO-000001', status: 'submitted', scope: 'selected', startedBy: employee._id, startedAt: new Date(), submittedAt: new Date(), lines, totals: { linesCounted: lines.length, linesWithVariance: lines.length, totalShortage: 1, totalSurplus: 1, netVarianceValuePaise: 0 } });
+  }
+}
 console.log(`Demo owner: ${owner.email}`);
 console.log(`Demo employee: ${employee.email}`);
 process.exit(0);

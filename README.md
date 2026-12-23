@@ -63,6 +63,20 @@ The API accepts only medicine IDs, quantities, optional batch IDs, and customer/
 | `GET /sales/:shopId`, `GET /sales/invoice/:id` | Employee own sales; owner/super admin all shop sales |
 | `GET /sales/:shopId/daily`, `GET /sales/:shopId/monthly` | Owner, super admin |
 
+## Phase 6: physical stock verification
+
+`/api/v1/verifications` supports auditable physical counts. Employees create a blind draft (system quantities are hidden), save counts, and submit it; submission calculates `variance = countedQuantity - systemQuantityAtSubmit` and changes neither stock nor the ledger. Every non-zero variance needs a reason.
+
+| Endpoint | Access |
+| --- | --- |
+| `POST /verifications`, `PUT /verifications/:id/counts`, `POST /verifications/:id/submit`, `POST /verifications/:id/cancel` | Starter employee; owner/super admin where applicable |
+| `GET /verifications/shop/:shopId`, `GET /verifications/:id`, `GET /verifications/shop/:shopId/status` | Scoped employee/owner/super admin |
+| `POST /verifications/:id/approve`, `POST /verifications/:id/reject` | Owner or super admin |
+
+Approval applies the stored variance as a conditional delta to the *current* batch quantity; it never resets a batch to the counted number. This keeps sales made between counting and approval from being recorded as shortages. Each changed batch gets one `ADJUSTMENT` ledger row with the verification as `referenceId`; approval is transactional and refuses the whole decision if any negative adjustment would make stock negative. The owner review shows variance value impact using purchase price in integer paise.
+
+The due time is computed from the shop verification interval and is displayed only. Automatic three-hour reminders, notifications, cron jobs, purchasing, returns, and reports remain deferred to Phase 7+.
+
 ## Phase 4: catalogue and stock
 
 `/api/v1/medicines` provides the global medicine catalogue (owners and super admins write; employees and agents can read). Shop-scoped inventory is under `/api/v1/inventory`: batches, low-stock, expiring, ledger and settings all require shop access. Money is always integer paise at the API boundary. Stock is held only in batches; minimum/target thresholds are per shop and medicine, aggregating non-expired batches. Every quantity change appends a signed ledger row (`+` adds stock, `-` removes it); the ledger is read-only. Employees may read inventory only—stock corrections are owner adjustments now and Phase 6 verification later.
