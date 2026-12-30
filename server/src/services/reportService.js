@@ -155,6 +155,7 @@ export const medicineMovementReport = async (user, { shopId, from, to } = {}) =>
           let: { medId: '$_id' },
           pipeline: [
             { $match: { shopId: { $in: shopIds }, createdAt: { $gte: start, $lte: end } } },
+            { $project: { items: 1 } },
             { $unwind: '$items' },
             { $match: { $expr: { $eq: ['$items.medicineId', '$$medId'] } } },
             { $group: { _id: null, sold: { $sum: '$items.quantity' } } },
@@ -204,11 +205,13 @@ export const stockValuationReport = async (user, { shopId } = {}) => {
   return { active, expired };
 };
 
-export const writeOffsReport = async (user, { shopId, from, to } = {}) => {
+export const writeOffsReport = async (user, { shopId, from, to, page = 1, limit = 20 } = {}) => {
   const shopIds = await resolveShopIds(user, shopId);
   const { start, end, fromDay, toDay } = getRange(from, to);
+  const currentPage = Math.max(Number(page) || 1, 1);
+  const cappedLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
 
-  const items = await StockTransaction.aggregate([
+  const [result] = await StockTransaction.aggregate([
     {
       $match: {
         shopId: { $in: shopIds },
@@ -235,10 +238,21 @@ export const writeOffsReport = async (user, { shopId, from, to } = {}) => {
       },
     },
     { $sort: { createdAt: -1 } },
+    {
+      $facet: {
+        items: [{ $skip: (currentPage - 1) * cappedLimit }, { $limit: cappedLimit }],
+        totals: [{ $group: { _id: null, total: { $sum: 1 }, totalValuePaise: { $sum: '$writeOffValuePaise' } } }],
+      },
+    },
   ]);
 
-  const totalValuePaise = items.reduce((s, r) => s + r.writeOffValuePaise, 0);
-  return { range: { fromDay, toDay }, totalValuePaise, items };
+  const summary = result?.totals?.[0] || { total: 0, totalValuePaise: 0 };
+  return {
+    range: { fromDay, toDay },
+    totalValuePaise: summary.totalValuePaise,
+    items: result?.items || [],
+    pagination: { page: currentPage, limit: cappedLimit, total: summary.total, pages: Math.ceil(summary.total / cappedLimit) },
+  };
 };
 
 export const verificationDiscrepanciesReport = async (user, { shopId, from, to } = {}) => {
@@ -294,11 +308,11 @@ export const verificationDiscrepanciesReport = async (user, { shopId, from, to }
   return { range: { fromDay, toDay }, byMedicine, byCounter };
 };
 
-export const purchasingReport = async (user, { shopId, from, to } = {}) => {
+export const purchasingReport = async (user, { shopId, from, to, page = 1, limit = 20 } = {}) => {
   const shopIds = await resolveShopIds(user, shopId);
   const { start, end, fromDay, toDay } = getRange(from, to);
 
-  const orders = await PurchaseOrder.aggregate([
+  const [orders, history] = await Promise.all([PurchaseOrder.aggregate([
     { $match: { shopId: { $in: shopIds }, createdAt: { $gte: start, $lte: end } } },
     {
       $lookup: {
@@ -319,7 +333,10 @@ export const purchasingReport = async (user, { shopId, from, to } = {}) => {
         orderedQuantity: { $sum: '$items.orderedQuantity' },
         acceptedQuantity: { $sum: '$items.acceptedQuantity' },
         createdAt: 1,
+        expectedDeliveryDate: 1,
         firstReceiptAt: { $arrayElemAt: ['$receipts.createdAt', 0] },
+        lastReceiptAt: { $arrayElemAt: ['$receipts.createdAt', -1] },
+        status: 1,
         receiptLines: {
           $reduce: {
             input: '$receipts.lines',
@@ -333,6 +350,8 @@ export const purchasingReport = async (user, { shopId, from, to } = {}) => {
       $project: {
         distributorId: 1,
         distributorName: 1,
+        status: 1,
+        lastReceiptAt: 1,
         orderedQuantity: 1,
         acceptedQuantity: 1,
         rejectedQuantity: { $sum: '$receiptLines.rejectedQuantity' },
@@ -341,6 +360,13 @@ export const purchasingReport = async (user, { shopId, from, to } = {}) => {
           $cond: [
             { $ne: ['$firstReceiptAt', null] },
             { $divide: [{ $subtract: ['$firstReceiptAt', '$createdAt'] }, 3600000] },
+            null,
+          ],
+        },
+        deliveredOnTime: {
+          $cond: [
+            { $and: [{ $eq: ['$status', 'received'] }, { $ne: ['$lastReceiptAt', null] }, { $ne: ['$expectedDeliveryDate', null] }] },
+            { $lte: ['$lastReceiptAt', '$expectedDeliveryDate'] },
             null,
           ],
         },
@@ -356,6 +382,8 @@ export const purchasingReport = async (user, { shopId, from, to } = {}) => {
         rejectedQuantity: { $sum: '$rejectedQuantity' },
         shortQuantity: { $sum: '$shortQuantity' },
         avgDeliveryHours: { $avg: '$deliveryHours' },
+        deliveredOrderCount: { $sum: { $cond: [{ $eq: ['$status', 'received'] }, 1, 0] } },
+        onTimeDeliveryCount: { $sum: { $cond: [{ $eq: ['$deliveredOnTime', true] }, 1, 0] } },
       },
     },
     {
@@ -369,10 +397,42 @@ export const purchasingReport = async (user, { shopId, from, to } = {}) => {
         rejectedQuantity: 1,
         shortQuantity: 1,
         avgDeliveryHours: { $cond: [{ $ne: ['$avgDeliveryHours', null] }, { $round: ['$avgDeliveryHours', 1] }, null] },
+        deliveredOrderCount: 1,
+        onTimeDeliveryCount: 1,
       },
     },
     { $sort: { orderCount: -1 } },
-  ]);
+  ]), purchaseHistoryPage(shopIds, start, end, page, limit)]);
+  return { range: { fromDay, toDay }, distributors: orders, orders: history };
+};
 
-  return { range: { fromDay, toDay }, distributors: orders };
+const purchaseHistoryPage = async (shopIds, start, end, page = 1, limit = 20) => {
+  const currentPage = Math.max(Number(page) || 1, 1);
+  const cappedLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
+  const [result] = await PurchaseOrder.aggregate([
+    { $match: { shopId: { $in: shopIds }, createdAt: { $gte: start, $lte: end } } },
+    { $lookup: { from: 'goodsreceipts', let: { orderId: '$_id' }, pipeline: [{ $match: { $expr: { $and: [{ $eq: ['$orderId', '$$orderId'] }, { $eq: ['$status', 'confirmed'] }] } } }, { $sort: { createdAt: 1 } }], as: 'receipts' } },
+    { $lookup: { from: 'users', localField: 'distributorId', foreignField: '_id', as: 'distributor' } },
+    { $project: {
+      _id: 0,
+      orderId: '$_id',
+      orderNumber: 1,
+      distributorId: 1,
+      distributorName: { $ifNull: [{ $arrayElemAt: ['$distributor.name', 0] }, 'Unknown'] },
+      status: 1,
+      orderedQuantity: { $sum: '$items.orderedQuantity' },
+      acceptedQuantity: { $sum: '$items.acceptedQuantity' },
+      expectedDeliveryDate: 1,
+      firstReceiptAt: { $arrayElemAt: ['$receipts.createdAt', 0] },
+      lastReceiptAt: { $arrayElemAt: ['$receipts.createdAt', -1] },
+      receiptStatuses: '$receipts.status',
+    } },
+    { $sort: { orderId: -1 } },
+    { $facet: {
+      items: [{ $skip: (currentPage - 1) * cappedLimit }, { $limit: cappedLimit }],
+      total: [{ $count: 'count' }],
+    } },
+  ]);
+  const total = result?.total?.[0]?.count || 0;
+  return { items: result?.items || [], pagination: { page: currentPage, limit: cappedLimit, total, pages: Math.ceil(total / cappedLimit) } };
 };

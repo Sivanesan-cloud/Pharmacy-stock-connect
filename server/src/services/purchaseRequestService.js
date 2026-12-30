@@ -300,6 +300,17 @@ export const cancelPurchaseRequest = async (user, id, { cancelReason }) => {
   );
   if (!updated) throw new ApiError(409, 'Accepted or already cancelled requests cannot be cancelled');
 
+  await logAudit({
+    actorId: user._id,
+    actorRole: user.role,
+    action: 'PURCHASE_REQUEST_CANCELLED',
+    entityType: 'PurchaseRequest',
+    entityId: updated._id,
+    shopId: updated.shopId,
+    before: { status: pr.status },
+    after: { status: updated.status, cancelReason: updated.cancelReason },
+  }).catch(() => {});
+
   if (updated.approvedAt && updated.agentIds?.length) {
     try {
       await notifyUsers(updated.agentIds, {

@@ -1,42 +1,61 @@
-# Deployment Guide — PharmaStock Connect
+# PharmaStock Connect deployment
 
-## 1. MongoDB Atlas Setup
-- Create a **replica set** cluster (M0/M10+; transactions require a replica set).
-- **Network Access**: Restrict IP access to your API server's static outbound IPs (avoid `0.0.0.0/0` in production).
-- **Backups**: Enable continuous cloud backups / scheduled snapshots in Atlas before going live.
+## Frontend
 
-## 2. Environment Variables
-- **Server** (`server/.env.production.example`):
-  - `NODE_ENV=production`
-  - `MONGODB_URI`: Atlas SRV connection string.
-  - `JWT_SECRET`: High-entropy random secret (at least 32–64 chars).
-  - `JWT_EXPIRES_IN`: e.g. `7d`.
-  - `CLIENT_URL`: Exact HTTPS origin of the frontend (used for CORS and Socket.IO).
-  - `ENABLE_JOBS=true` (set `false` on secondary instances if scaling horizontally, or rely on `JobLock` + single always-on instance).
-  - `ALLOW_MANUAL_JOBS=false` (set `true` only if an external scheduler triggers `/api/v1/admin/jobs/:name/run`).
-- **Client** (`client/.env.production.example`):
-  - `VITE_API_BASE_URL`: Public HTTPS API URL ending in `/api/v1`.
+Build the Vite app from `client/` with `npm ci` and `npm run build`. Deploy `client/dist/` to Vercel or Netlify and configure the platform to serve `index.html` for client-side routes. Set `VITE_API_BASE_URL` to the public API URL ending in `/api/v1`.
 
-## 3. HTTPS, CORS & Reverse Proxy
-- Terminate TLS (HTTPS) at the load balancer / platform (Render, Railway, Nginx, Cloudflare).
-- The Express app sets `trust proxy = 1` in production so `req.ip` and `express-rate-limit` read `X-Forwarded-For` accurately.
-- Ensure `CLIENT_URL` matches the exact browser origin (scheme + host, no trailing slash).
+## Backend
 
-## 4. Always-On Server for Cron Jobs & Socket.IO
-- Run **one always-on Node.js instance** for `node-cron` (`Asia/Kolkata`) and persistent Socket.IO connections.
-- Free tiers that sleep on inactivity will miss scheduled ticks and drop live sockets while asleep.
-- Health check endpoint: `GET /api/v1/health` returns `200` (`db: "connected"`) or `503` (`db: "disconnected"`).
+Deploy `server/` to Render, Railway, or a managed VPS. Use `npm ci` to install and `npm start` to run. Keep one always-on instance for scheduled jobs and stable Socket.IO connections unless you configure a separate scheduler and understand multi-instance behavior. Set the health check path to `/api/v1/health`.
 
-## 5. Client SPA Hosting
-- Build with `npm run build` in `client/` and serve `dist/`.
-- SPA route rewrites are included in `client/public/_redirects` (Netlify/Render) and `client/vercel.json` (Vercel).
+## MongoDB Atlas, network access, and backups
 
-## 6. Seeding the First Super Admin
-1. Set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` in production environment variables.
-2. Run once: `npm run seed:admin` inside `server/`.
-3. Remove `SEED_ADMIN_PASSWORD` from runtime env after seeding if desired.
+- Use an Atlas replica set because sales, stock receipts, and verification approvals use transactions.
+- Allow only the backend's known outbound IP addresses in Atlas Network Access. Avoid `0.0.0.0/0` for production.
+- Use a dedicated least-privilege database user and keep credentials in the hosting provider's secret store.
+- Enable Atlas automated backups or snapshots and document the retention period with the operator.
+- Before release, confirm that a recent snapshot exists and that the restore procedure below has been rehearsed.
 
-## 7. Rollback Procedure
-1. Keep the previous release artifact/container image tagged.
-2. Restore the previous server/client deployment and point traffic back.
-3. If a schema/index change occurred, restore from the pre-deploy MongoDB Atlas snapshot.
+## Environment variables
+
+Server variables (use placeholders in deployment configuration and never commit actual values):
+
+```text
+PORT=5000
+NODE_ENV=production
+MONGODB_URI=mongodb+srv://<db-user>:<db-password>@<cluster>/<database>?retryWrites=true&w=majority
+JWT_SECRET=<at-least-32-random-characters>
+JWT_EXPIRES_IN=7d
+CLIENT_URL=https://<frontend-domain>
+ENABLE_JOBS=true
+ALLOW_MANUAL_JOBS=false
+SEED_ADMIN_EMAIL=<initial-admin-email>
+SEED_ADMIN_PASSWORD=<temporary-strong-password>
+```
+
+Client variable:
+
+```text
+VITE_API_BASE_URL=https://<api-domain>/api/v1
+```
+
+The production server checks `NODE_ENV`, `PORT`, MongoDB URI scheme, JWT secret length, and HTTPS origin. Run the super-admin seed command once, then remove the seed password from the runtime environment.
+
+## Restore check
+
+1. Restore the selected Atlas snapshot into a temporary cluster, never directly over production for a rehearsal.
+2. Point a non-production server at the restored cluster using a temporary database user and placeholder-free secret values in the provider's secret store.
+3. Confirm `/api/v1/health` reports `db: "connected"` and inspect representative shops, inventory, sales, and purchase orders.
+4. Run the server test suite and verify critical transaction flows against the restored environment if the rehearsal policy permits writes.
+5. Record snapshot time, restore duration, validation result, and any data gap. Delete the temporary cluster when the check finishes.
+
+## Jobs and Socket.IO on sleeping hosts
+
+The expiry job runs daily at 08:00 Asia/Kolkata and verification-due checks run every 15 minutes. MongoDB job locks prevent duplicate ticks across instances, but a sleeping service cannot run cron tasks while asleep. Socket.IO connections also disconnect while the service sleeps and reconnect when it wakes. Use an always-on instance, or disable built-in jobs and configure an external scheduler to call the protected manual-job endpoint with `ALLOW_MANUAL_JOBS=true`. Missed scheduled work is caught up on a later run according to each job's query behavior.
+
+## Release checks and rollback
+
+1. Run `npm test` in `server/`, `npm run build` in `client/`, and `npm audit` in both folders.
+2. Verify frontend CORS origin and API URL, run the health check, then smoke-test login, sales, receipt confirmation, reports, and socket reconnect behavior.
+3. Keep the prior frontend artifact and backend release available. Roll back by restoring both previous releases and checking health.
+4. For a release with data changes, restore from the pre-release Atlas snapshot only after evaluating writes made since deployment and coordinating a maintenance window.

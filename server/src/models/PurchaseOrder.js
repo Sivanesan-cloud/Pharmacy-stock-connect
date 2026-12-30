@@ -24,6 +24,7 @@ const purchaseOrderSchema = new mongoose.Schema(
     quotationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Quotation', required: true, unique: true },
     distributorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     agentId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    expectedDeliveryDate: { type: Date, default: null },
     items: { type: [orderItemSchema], required: true },
     status: {
       type: String,

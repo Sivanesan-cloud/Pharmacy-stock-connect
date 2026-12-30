@@ -16,10 +16,11 @@ const getAccessibleShopIdsForSocket = async (user) => {
     return shops.map((s) => String(s._id));
   }
   if (user.role === ROLES.EMPLOYEE) {
-    return (user.shopIds || []).map((id) => String(id));
+    const shops = await Shop.find({ _id: { $in: user.shopIds || [] }, isActive: true }).select('_id');
+    return shops.map((s) => String(s._id));
   }
   if (user.role === ROLES.AGENT) {
-    const shops = await Shop.find({ assignedAgents: user._id }).select('_id');
+    const shops = await Shop.find({ assignedAgents: user._id, isActive: true }).select('_id');
     return shops.map((s) => String(s._id));
   }
   return [];
@@ -81,7 +82,8 @@ export const initSockets = (httpServer) => {
         }
         Shop.findById(shopId)
           .then((shop) => {
-            if (shop && canAccessShop(user, shop)) {
+            const inactiveAllowed = shop && (user.role === ROLES.SUPER_ADMIN || (user.role === ROLES.OWNER && String(shop.ownerId) === String(user._id)));
+            if (shop && (shop.isActive || inactiveAllowed) && canAccessShop(user, shop)) {
               socket.join(`shop:${shop._id}`);
               if (typeof cb === 'function') cb({ ok: true });
             } else if (typeof cb === 'function') {

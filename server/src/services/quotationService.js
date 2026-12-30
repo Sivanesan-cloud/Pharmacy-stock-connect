@@ -311,6 +311,17 @@ export const rejectQuotation = async (user, quotationId) => {
   );
   if (!updated) throw new ApiError(409, 'Only submitted quotations can be rejected');
 
+  await logAudit({
+    actorId: user._id,
+    actorRole: user.role,
+    action: 'QUOTATION_REJECTED',
+    entityType: 'Quotation',
+    entityId: updated._id,
+    shopId: updated.shopId,
+    before: { status: 'submitted' },
+    after: { status: 'rejected' },
+  }).catch(() => {});
+
   try {
     await notifyUsers([updated.agentId], {
       shopId: updated.shopId,

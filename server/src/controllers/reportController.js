@@ -128,11 +128,16 @@ export const verificationDiscrepancies = asyncHandler(async (req, res) => {
 
 export const purchasing = asyncHandler(async (req, res) => {
   const data = await reportService.purchasingReport(req.user, req.query);
+  const rows = [
+    ...data.distributors.map((row) => ({ recordType: 'distributor_summary', ...row })),
+    ...(data.orders?.items || []).map((row) => ({ recordType: 'purchase_order', ...row })),
+  ];
   return sendResult(
     req,
     res,
     'purchasing-report.csv',
     [
+      { label: 'Record Type', key: 'recordType' },
       { label: 'Distributor', key: 'distributorName' },
       { label: 'Orders', key: 'orderCount' },
       { label: 'Ordered Qty', key: 'orderedQuantity' },
@@ -140,8 +145,14 @@ export const purchasing = asyncHandler(async (req, res) => {
       { label: 'Rejected Qty', key: 'rejectedQuantity' },
       { label: 'Short Qty', key: 'shortQuantity' },
       { label: 'Avg Delivery Hours', key: 'avgDeliveryHours' },
+      { label: 'Delivered Orders', key: 'deliveredOrderCount' },
+      { label: 'On-time Deliveries', key: 'onTimeDeliveryCount' },
+      { label: 'Order Number', key: 'orderNumber' },
+      { label: 'Order Status', key: 'status' },
+      { label: 'Expected Delivery', key: 'expectedDeliveryDate' },
+      { label: 'First Confirmed Receipt', key: 'firstReceiptAt' },
     ],
-    data.distributors,
+    rows,
     data
   );
 });

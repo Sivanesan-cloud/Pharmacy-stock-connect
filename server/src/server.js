@@ -9,8 +9,12 @@ import { startJobs, stopJobs } from './jobs/index.js';
 
 const PORT = env.PORT || 5000;
 
-connectDB().then(() => {
-  const httpServer = http.createServer(app);
+let httpServer;
+let shuttingDown = false;
+
+const start = async () => {
+  await connectDB();
+  httpServer = http.createServer(app);
   initSockets(httpServer);
   if (env.ENABLE_JOBS && env.NODE_ENV !== 'test') {
     startJobs();
@@ -18,14 +22,21 @@ connectDB().then(() => {
   httpServer.listen(PORT, () => console.log(`Server running on port ${PORT}`));
 
   const shutdown = async (signal) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     console.log(`${signal} received, shutting down gracefully...`);
     stopJobs();
     await closeSockets();
-    await new Promise((resolve) => httpServer.close(resolve));
+    if (httpServer?.listening) await new Promise((resolve) => httpServer.close(resolve));
     await mongoose.disconnect();
-    process.exit(0);
+    if (signal) process.exit(0);
   };
 
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
+};
+
+start().catch((error) => {
+  console.error('Server startup failed:', error.message);
+  process.exitCode = 1;
 });

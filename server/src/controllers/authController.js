@@ -1,7 +1,7 @@
 import * as authService from '../services/authService.js';
 import asyncHandler from '../utils/asyncHandler.js';
-export const login = asyncHandler(async (req, res) => res.json({ success: true, data: await authService.login(req.body, req.ip) }));
+export const login = asyncHandler(async (req, res) => res.json({ success: true, data: await authService.login(req.body, req.ip, req.get('user-agent')) }));
 export const me = asyncHandler(async (req, res) => res.json({ success: true, data: { user: req.user } }));
-export const register = asyncHandler(async (req, res) => res.status(201).json({ success: true, data: { user: await authService.register(req.body, req.user, req.ip) } }));
+export const register = asyncHandler(async (req, res) => res.status(201).json({ success: true, data: { user: await authService.register(req.body, req.user, req.ip, req.get('user-agent')) } }));
 export const logout = asyncHandler(async (_req, res) => { /* Add refresh-token revocation or JWT blacklist here when tokens become stateful. */ res.json({ success: true, message: 'Logged out successfully' }); });
-export const changePassword = asyncHandler(async (req, res) => res.json({ success: true, data: await authService.changePassword(req.user.id, req.body.currentPassword, req.body.newPassword, req.user, req.ip) }));
+export const changePassword = asyncHandler(async (req, res) => res.json({ success: true, data: await authService.changePassword(req.user.id, req.body.currentPassword, req.body.newPassword, req.user, req.ip, req.get('user-agent')) }));

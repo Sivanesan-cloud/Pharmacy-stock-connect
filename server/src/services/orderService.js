@@ -55,6 +55,7 @@ export const createOrderFromAcceptedQuotation = async (session, quotation, purch
         quotationId: quotation._id,
         distributorId: quotation.distributorId,
         agentId: quotation.agentId,
+        expectedDeliveryDate: quotation.deliveryDate || null,
         items: orderItems,
         status: 'placed',
       },

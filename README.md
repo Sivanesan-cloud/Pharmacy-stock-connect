@@ -151,15 +151,15 @@ Run `node scripts/backfillOrders.js` in `server/` to idempotently create orders 
 
 ## Phase 10: reports, audit logs, and deployment
 
-Phase 10 adds append-only `AuditLog` tracking, 7 aggregation reports with formula-safe CSV export, and production deployment preparation.
+Phase 10 adds append-only `AuditLog` tracking, seven aggregation reports with formula-safe CSV export, and production deployment preparation. Reports include sales period/employee/payment summaries, stored-value GST, top and slow medicines, active/expired valuation, write-offs, verification discrepancies, distributor performance, and paginated purchase history. The report page supports CSV download and print-friendly output.
 
 | Endpoint | Access |
 | --- | --- |
 | `GET /audit-logs` (`?shopId=&action=&entityType=&from=&to=&page=&limit=`) | Owner (own shops), super admin (all) |
-| `GET /reports/sales`, `/gst`, `/medicine-movement`, `/stock-valuation`, `/write-offs`, `/verification-discrepancies`, `/purchasing` (`?format=json\|csv`) | Owner (own shops), super admin (all) |
+| `GET /reports/sales`, `/gst`, `/medicine-movement`, `/stock-valuation`, `/write-offs`, `/verification-discrepancies`, `/purchasing` (`?format=json\|csv`; paginated reports accept `page` and `limit`) | Owner (own shops), super admin (all) |
 | `GET /health` | Public (returns `200` when DB connected, `503` when degraded) |
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for production setup (Atlas, HTTPS, CORS, single always-on instance, admin seeding, rollback) and [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md) for end-to-end verification. The Flutter mobile app remains deferred.
+Orders retain the quotation's expected delivery date for on-time performance reporting. Older orders without that value are excluded from on-time counts. See [DEPLOYMENT.md](DEPLOYMENT.md) for Vercel/Netlify frontend setup, Render/Railway/VPS backend setup, Atlas access and backup restore checks, environment variables, sleeping-host behavior, and rollback. The Flutter mobile app and PDF export remain deferred.
 
 ## Phase 4: catalogue and stock
 

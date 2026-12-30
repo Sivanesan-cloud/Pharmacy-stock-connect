@@ -11,6 +11,7 @@ const auditLogSchema = new mongoose.Schema(
     before: { type: mongoose.Schema.Types.Mixed, default: null },
     after: { type: mongoose.Schema.Types.Mixed, default: null },
     ip: { type: String, default: null },
+    userAgent: { type: String, default: null, maxlength: 512 },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );

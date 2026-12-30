@@ -11,7 +11,11 @@ const pageResult = async (query, page = 1, limit = 20) => {
   const [items, total] = await Promise.all([query.skip((page - 1) * limit).limit(limit), query.model.countDocuments(query.getFilter())]);
   return { items, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
 };
-export const createShop = async (payload) => (await Shop.create(payload)).populate('ownerId', 'name email phone');
+export const createShop = async (payload, actor = null, ip = null, userAgent = null) => {
+  const shop = await Shop.create(payload);
+  await logAudit({ actorId: actor?._id || null, actorRole: actor?.role || 'system', action: 'SHOP_CREATED', entityType: 'Shop', entityId: shop._id, shopId: shop._id, after: { shopName: shop.shopName, ownerId: shop.ownerId, isActive: shop.isActive }, ip, userAgent }).catch(() => {});
+  return shop.populate('ownerId', 'name email phone');
+};
 export const listShops = async (user, filters) => {
   if (user.role === ROLES.DISTRIBUTOR) throw new ApiError(403, 'You are not authorized to list shops');
   const query = {};
@@ -22,9 +26,14 @@ export const listShops = async (user, filters) => {
   if (filters.search) query.$or = [{ shopName: { $regex: filters.search, $options: 'i' } }, { 'address.city': { $regex: filters.search, $options: 'i' } }];
   return pageResult(Shop.find(query).populate('ownerId', 'name email phone').sort({ createdAt: -1 }), filters.page || 1, filters.limit || 20);
 };
-export const updateShop = async (shop, user, payload, ip = null) => {
+export const updateShop = async (shop, user, payload, ip = null, userAgent = null) => {
   const allowed = user.role === ROLES.SUPER_ADMIN ? ['shopName', 'registrationNumber', 'address', 'phone', 'settings', 'ownerId', 'isActive'] : ['shopName', 'address', 'phone', 'settings'];
   const beforeSettings = shop.settings?.toObject ? shop.settings.toObject() : { ...(shop.settings || {}) };
+  const beforeShop = {};
+  for (const key of allowed) {
+    if (payload[key] === undefined) continue;
+    beforeShop[key] = key === 'settings' ? beforeSettings : shop[key];
+  }
   for (const key of allowed) {
     if (payload[key] === undefined) continue;
     if (key === 'settings' && payload.settings && typeof payload.settings === 'object') {
@@ -39,12 +48,27 @@ export const updateShop = async (shop, user, payload, ip = null) => {
     }
   }
   await shop.save();
-  if (payload.settings !== undefined) {
-    await logAudit({ actorId: user._id, actorRole: user.role, action: 'SHOP_SETTINGS_UPDATED', entityType: 'Shop', entityId: shop._id, shopId: shop._id, before: beforeSettings, after: shop.settings?.toObject ? shop.settings.toObject() : shop.settings, ip }).catch(() => {});
+  if (Object.keys(beforeShop).length) {
+    const afterShop = {};
+    for (const key of Object.keys(beforeShop)) afterShop[key] = key === 'settings' ? (shop.settings?.toObject ? shop.settings.toObject() : shop.settings) : shop[key];
+    const changedBefore = {}, changedAfter = {};
+    for (const key of Object.keys(beforeShop)) {
+      if (JSON.stringify(beforeShop[key]) !== JSON.stringify(afterShop[key])) {
+        changedBefore[key] = beforeShop[key];
+        changedAfter[key] = afterShop[key];
+      }
+    }
+    if (Object.keys(changedBefore).length) await logAudit({ actorId: user._id, actorRole: user.role, action: payload.settings !== undefined ? 'SHOP_SETTINGS_UPDATED' : 'SHOP_UPDATED', entityType: 'Shop', entityId: shop._id, shopId: shop._id, before: changedBefore, after: changedAfter, ip, userAgent }).catch(() => {});
   }
   return shop.populate('ownerId', 'name email phone');
 };
-export const setShopStatus = async (shop, isActive) => { shop.isActive = isActive; await shop.save(); return shop; };
+export const setShopStatus = async (shop, isActive, actor = null, ip = null, userAgent = null) => {
+  const before = shop.isActive;
+  shop.isActive = isActive;
+  await shop.save();
+  if (before !== isActive) await logAudit({ actorId: actor?._id || null, actorRole: actor?.role || 'system', action: 'SHOP_STATUS_CHANGED', entityType: 'Shop', entityId: shop._id, shopId: shop._id, before: { isActive: before }, after: { isActive }, ip, userAgent }).catch(() => {});
+  return shop;
+};
 export const createEmployee = async (shop, payload, actor = null, ip = null) => {
   if (await User.exists({ email: payload.email })) throw new ApiError(409, 'A user with this email already exists');
   const employee = await User.create({ ...payload, role: ROLES.EMPLOYEE, shopIds: [shop._id] });

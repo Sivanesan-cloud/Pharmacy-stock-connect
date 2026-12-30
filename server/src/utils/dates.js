@@ -8,6 +8,8 @@ export const daysToExpiry = (date) => Math.floor((new Date(date) - startOfTodayK
 export const todayKolkataDateString = (date = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 export const endOfDayKolkata = (date) => new Date(`${todayKolkataDateString(new Date(date))}T23:59:59.999+05:30`);
 export const parseKolkataDateRange = (fromStr, toStr, maxDays = 366) => {
+  const validDate = (value) => !value || !Number.isNaN(new Date(value).getTime());
+  if (!validDate(fromStr) || !validDate(toStr)) return { error: 'Invalid date range' };
   const todayStr = todayKolkataDateString();
   const toDay = toStr ? todayKolkataDateString(new Date(toStr)) : todayStr;
   const fromDay = fromStr

@@ -21,8 +21,14 @@ const fields = [
   }),
 ];
 export const shopIdValidation = [param('id').custom(objectId).withMessage('Invalid shop id')];
-export const createShopValidation = [body('shopName').isString().trim().notEmpty(), body('ownerId').custom(objectId).withMessage('Invalid owner id'), ...fields];
-export const updateShopValidation = [shopIdValidation, ...fields, body('ownerId').optional().custom(objectId), body('isActive').optional().isBoolean().toBoolean()];
+const rejectUnknownShopFields = (allowed) => body().custom((value) => {
+  const unknown = Object.keys(value || {}).filter((key) => !allowed.includes(key));
+  if (unknown.length) throw new Error(`Unknown fields: ${unknown.join(', ')}`);
+  return true;
+});
+const shopFields = ['shopName', 'registrationNumber', 'address', 'phone', 'settings', 'ownerId', 'isActive'];
+export const createShopValidation = [rejectUnknownShopFields(shopFields.filter((key) => key !== 'isActive')), body('shopName').isString().trim().notEmpty(), body('ownerId').custom(objectId).withMessage('Invalid owner id'), ...fields];
+export const updateShopValidation = [shopIdValidation, rejectUnknownShopFields(shopFields), ...fields, body('ownerId').optional().custom(objectId), body('isActive').optional().isBoolean().toBoolean()];
 export const statusValidation = [shopIdValidation, body('isActive').isBoolean().toBoolean()];
 export const listShopValidation = [query('isActive').optional().isBoolean().toBoolean(), query('search').optional().trim(), query('page').optional().isInt({ min: 1 }).toInt(), query('limit').optional().isInt({ min: 1, max: 100 }).toInt()];
 export const employeeValidation = [shopIdValidation, body('name').isString().trim().notEmpty(), body('email').isEmail().normalizeEmail(), body('phone').optional().matches(phone), body('password').isLength({ min: 8 })];

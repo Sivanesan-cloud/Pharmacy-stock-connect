@@ -23,7 +23,7 @@ const sanitizeValue = (value) => {
 };
 
 export const logAudit = async (
-  { actorId = null, actorRole = 'anonymous', action, entityType, entityId = null, shopId = null, before = null, after = null, ip = null },
+  { actorId = null, actorRole = 'anonymous', action, entityType, entityId = null, shopId = null, before = null, after = null, ip = null, userAgent = null },
   session = null
 ) => {
   const doc = {
@@ -36,6 +36,7 @@ export const logAudit = async (
     before: sanitizeValue(before),
     after: sanitizeValue(after),
     ip,
+    userAgent: typeof userAgent === 'string' ? userAgent.slice(0, 512) : null,
   };
   if (session) {
     const [created] = await AuditLog.create([doc], { session });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Download } from 'lucide-react';
+import { Download, Printer } from 'lucide-react';
 import * as shopsApi from '../../services/shopService';
 import * as reportApi from '../../services/reportService';
 import { formatINR, paiseToRupees } from '../../utils/money';
@@ -25,6 +25,7 @@ export default function ReportsPage() {
   const [shopId, setShopId] = useState('');
   const [reportType, setReportType] = useState('sales');
   const [groupBy, setGroupBy] = useState('day');
+  const [page, setPage] = useState(1);
   const [from, setFrom] = useState(defaultFrom);
   const [to, setTo] = useState(defaultTo);
   const [data, setData] = useState(null);
@@ -44,6 +45,7 @@ export default function ReportsPage() {
         from,
         to,
         groupBy: reportType === 'sales' ? groupBy : undefined,
+        page: ['purchasing', 'write-offs'].includes(reportType) ? page : undefined,
       });
       setData(res);
     } catch (e) {
@@ -52,7 +54,7 @@ export default function ReportsPage() {
     } finally {
       setLoading(false);
     }
-  }, [reportType, shopId, from, to, groupBy]);
+  }, [reportType, shopId, from, to, groupBy, page]);
 
   useEffect(() => {
     load();
@@ -65,6 +67,7 @@ export default function ReportsPage() {
         from,
         to,
         groupBy: reportType === 'sales' ? groupBy : undefined,
+        page: ['purchasing', 'write-offs'].includes(reportType) ? page : undefined,
       });
     } catch (e) {
       setError(fail(e));
@@ -73,7 +76,7 @@ export default function ReportsPage() {
 
   return (
     <div className="max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="print:hidden flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm font-semibold text-teal-700">Analytics</p>
           <h1 className="page-title mt-1 text-3xl font-bold text-slate-900">Reports</h1>
@@ -86,12 +89,15 @@ export default function ReportsPage() {
           <Download size={16} />
           Download CSV
         </button>
+        <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+          <Printer size={16} /> Print report
+        </button>
       </div>
 
-      <div className="surface flex flex-wrap items-end gap-3 p-4">
+      <div className="surface print:hidden flex flex-wrap items-end gap-3 p-4">
         <label className="text-xs font-semibold text-slate-600">
           Report
-          <select className="mt-1 block rounded-lg border px-3 py-2 text-sm" value={reportType} onChange={(e) => setReportType(e.target.value)}>
+          <select className="mt-1 block rounded-lg border px-3 py-2 text-sm" value={reportType} onChange={(e) => { setPage(1); setReportType(e.target.value); }}>
             {REPORTS.map((r) => (
               <option key={r.id} value={r.id}>{r.label}</option>
             ))}
@@ -235,8 +241,16 @@ export default function ReportsPage() {
               <p className="mb-3 text-sm font-semibold">Total write-off value: {formatINR(data.totalValuePaise || 0)}</p>
               <table className="w-full text-left text-sm">
                 <thead><tr><th>Type</th><th>Medicine</th><th>Batch</th><th>Qty</th><th className="text-right">Value</th></tr></thead>
-                <tbody>{(data.items || []).map((r, i) => <tr key={i} className="border-t"><td className="py-2">{r.transactionType}</td><td>{r.medicineName}</td><td>{r.batchNumber}</td><td>{r.quantityWrittenOff}</td><td className="number text-right">{formatINR(r.writeOffValuePaise)}</td></tr>)}</tbody>
+                <tbody>{(data.items || []).length ? data.items.map((r, i) => <tr key={i} className="border-t"><td className="py-2">{r.transactionType}</td><td>{r.medicineName}</td><td>{r.batchNumber}</td><td>{r.quantityWrittenOff}</td><td className="number text-right">{formatINR(r.writeOffValuePaise)}</td></tr>) : <tr><td colSpan="5" className="py-6 text-center text-slate-500">No write-offs in this range.</td></tr>}</tbody>
               </table>
+              <div className="print:hidden mt-4 flex items-center justify-between text-sm">
+                <span>{data.pagination?.total || 0} write-offs</span>
+                <div className="flex gap-2">
+                  <button type="button" className="rounded border px-3 py-1 disabled:opacity-50" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>Previous</button>
+                  <span className="px-2 py-1">Page {page} of {Math.max(1, data.pagination?.pages || 1)}</span>
+                  <button type="button" className="rounded border px-3 py-1 disabled:opacity-50" disabled={page >= (data.pagination?.pages || 1) || loading} onClick={() => setPage((p) => p + 1)}>Next</button>
+                </div>
+              </div>
             </section>
           )}
 
@@ -266,6 +280,32 @@ export default function ReportsPage() {
                 <tbody>{(data.distributors || []).map((r) => <tr key={r.distributorId} className="border-t"><td className="py-2">{r.distributorName}</td><td>{r.orderCount}</td><td>{r.orderedQuantity}</td><td>{r.acceptedQuantity}</td><td>{r.rejectedQuantity}</td><td>{r.shortQuantity}</td><td>{r.avgDeliveryHours ?? '—'}</td></tr>)}</tbody>
               </table>
             </section>
+          )}
+          {reportType === 'purchasing' && data.orders && (
+            <div className="space-y-6">
+            <section className="surface overflow-x-auto p-5">
+              <h2 className="mb-3 font-bold text-slate-900">Distributor delivery performance</h2>
+              <table className="w-full text-left text-sm">
+                <thead><tr><th>Distributor</th><th>Orders</th><th>Delivered</th><th>On-time</th><th>Average hours</th></tr></thead>
+                <tbody>{(data.distributors || []).length ? data.distributors.map((r) => <tr key={r.distributorId} className="border-t"><td className="py-2">{r.distributorName}</td><td>{r.orderCount}</td><td>{r.deliveredOrderCount}</td><td>{r.onTimeDeliveryCount}</td><td>{r.avgDeliveryHours ?? '—'}</td></tr>) : <tr><td colSpan="5" className="py-6 text-center text-slate-500">No distributor deliveries in this range.</td></tr>}</tbody>
+              </table>
+            </section>
+            <section className="surface overflow-x-auto p-5">
+              <h2 className="mb-3 font-bold text-slate-900">Purchase history</h2>
+              <table className="w-full text-left text-sm">
+                <thead><tr><th>Order</th><th>Distributor</th><th>Status</th><th>Units ordered</th><th>Units accepted</th><th>Expected delivery</th><th>First confirmed receipt</th></tr></thead>
+                <tbody>{(data.orders.items || []).length ? data.orders.items.map((r) => <tr key={r.orderId} className="border-t"><td className="py-2">{r.orderNumber}</td><td>{r.distributorName}</td><td>{r.status}</td><td>{r.orderedQuantity}</td><td>{r.acceptedQuantity}</td><td>{r.expectedDeliveryDate ? new Date(r.expectedDeliveryDate).toLocaleDateString() : '—'}</td><td>{r.firstReceiptAt ? new Date(r.firstReceiptAt).toLocaleDateString() : '—'}</td></tr>) : <tr><td colSpan="7" className="py-6 text-center text-slate-500">No purchase history in this range.</td></tr>}</tbody>
+              </table>
+              <div className="print:hidden mt-4 flex items-center justify-between text-sm">
+                <span>{data.orders.pagination?.total || 0} orders</span>
+                <div className="flex gap-2">
+                  <button type="button" className="rounded border px-3 py-1 disabled:opacity-50" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>Previous</button>
+                  <span className="px-2 py-1">Page {page} of {Math.max(1, data.orders.pagination?.pages || 1)}</span>
+                  <button type="button" className="rounded border px-3 py-1 disabled:opacity-50" disabled={page >= (data.orders.pagination?.pages || 1) || loading} onClick={() => setPage((p) => p + 1)}>Next</button>
+                </div>
+              </div>
+            </section>
+            </div>
           )}
         </div>
       )}

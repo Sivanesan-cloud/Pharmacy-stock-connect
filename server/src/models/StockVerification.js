@@ -19,6 +19,6 @@ const schema = new mongoose.Schema({
   startedAt: { type: Date, default: Date.now }, submittedAt: Date, decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, decidedAt: Date, decisionNote: { type: String, trim: true, maxlength: 300 },
   lines: [lineSchema], totals: { linesCounted: { type: Number, default: 0 }, linesWithVariance: { type: Number, default: 0 }, totalShortage: { type: Number, default: 0 }, totalSurplus: { type: Number, default: 0 }, netVarianceValuePaise: { type: Number, default: 0 } },
 }, { timestamps: true });
-schema.index({ shopId: 1, createdAt: -1 }); schema.index({ shopId: 1, status: 1 });
+schema.index({ shopId: 1, createdAt: -1 }); schema.index({ shopId: 1, status: 1 }); schema.index({ shopId: 1, status: 1, decidedAt: -1 });
 schema.index({ shopId: 1 }, { unique: true, partialFilterExpression: { status: 'draft' } });
 export default mongoose.model('StockVerification', schema);
