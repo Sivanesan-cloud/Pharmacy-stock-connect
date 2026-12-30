@@ -8,6 +8,7 @@ import Inventory from '../src/models/Inventory.js';
 import ShopMedicineSettings from '../src/models/ShopMedicineSettings.js';
 import StockVerification from '../src/models/StockVerification.js';
 import { ROLES } from '../src/utils/constants.js';
+import { evaluateLowStock, runExpiryAlerts } from '../src/services/alertService.js';
 
 if (env.NODE_ENV === 'production') throw new Error('Demo data seeding is disabled in production');
 if (!process.env.SEED_DEMO_PASSWORD) throw new Error('SEED_DEMO_PASSWORD is required');
@@ -30,6 +31,8 @@ const date = (days) => new Date(Date.now() + days * 86400000);
 const batches = [[medicines[0], 'DEMO-PCM-OLD', date(-5), 3], [medicines[0], 'DEMO-PCM-NEW', date(365), 5], [medicines[1], 'DEMO-AMX-20', date(20), 8], [medicines[2], 'DEMO-CET-365', date(365), 25], [medicines[3], 'DEMO-AZI-365', date(365), 4]];
 for (const [medicine, batchNumber, expiryDate, availableQuantity] of batches) await Inventory.updateOne({ shopId: shop._id, medicineId: medicine._id, batchNumber }, { $setOnInsert: { shopId: shop._id, medicineId: medicine._id, batchNumber, expiryDate, purchasePricePaise: 5000, mrpPaise: 7500, sellingPricePaise: 6500, availableQuantity, isActive: true } }, { upsert: true });
 for (const medicine of medicines.slice(0, 5)) await ShopMedicineSettings.updateOne({ shopId: shop._id, medicineId: medicine._id }, { $setOnInsert: { shopId: shop._id, medicineId: medicine._id, minimumStock: 10, targetStock: 30 } }, { upsert: true });
+for (const medicine of medicines.slice(0, 4)) await evaluateLowStock(shop._id, medicine._id);
+await runExpiryAlerts();
 if (!await StockVerification.exists({ shopId: shop._id, verificationNumber: 'VER-DEMO-000001' })) {
   const demoBatches = await Inventory.find({ shopId: shop._id }).limit(2).populate('medicineId');
   if (demoBatches.length === 2) {

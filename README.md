@@ -75,7 +75,51 @@ The API accepts only medicine IDs, quantities, optional batch IDs, and customer/
 
 Approval applies the stored variance as a conditional delta to the *current* batch quantity; it never resets a batch to the counted number. This keeps sales made between counting and approval from being recorded as shortages. Each changed batch gets one `ADJUSTMENT` ledger row with the verification as `referenceId`; approval is transactional and refuses the whole decision if any negative adjustment would make stock negative. The owner review shows variance value impact using purchase price in integer paise.
 
-The due time is computed from the shop verification interval and is displayed only. Automatic three-hour reminders, notifications, cron jobs, purchasing, returns, and reports remain deferred to Phase 7+.
+The due time is computed from the shop verification interval and is displayed only.
+
+## Phase 7: alerts, notifications, Socket.IO, and scheduled jobs
+
+Phase 7 adds persistent alerts in MongoDB, real-time delivery over Socket.IO, and scheduled checks via `node-cron` (timezone `Asia/Kolkata`).
+
+### Notification endpoints
+
+All endpoints are under `/api/v1` and require authentication. Users can only read or update their own notifications (`404` for unknown or other users' notifications).
+
+| Endpoint | Access |
+| --- | --- |
+| `GET /notifications?unreadOnly=true&type=&page=&limit=` | Any authenticated user (own only) |
+| `GET /notifications/unread-count` | Any authenticated user (own only) |
+| `PATCH /notifications/:id/read` | Any authenticated user (own only) |
+| `PATCH /notifications/read-all` (optional `{ shopId }`) | Any authenticated user (own only) |
+| `POST /api/v1/admin/jobs/:name/run` (`expiry` \| `verification-due`) | `super_admin` (disabled in production unless `ALLOW_MANUAL_JOBS=true`) |
+
+### Notification types & recipients
+
+| Type | Recipients | Trigger |
+| --- | --- | --- |
+| `LOW_STOCK` | Shop owner + active employees | Total non-expired stock drops to `<= minimumStock` (atomic state flip) |
+| `LOW_STOCK_RESOLVED` | Shop owner + active employees | Total non-expired stock rises above `minimumStock` |
+| `EXPIRY_SOON` / `EXPIRED` | Shop owner + active employees | Daily cron (`08:00` IST) when batches enter a more severe window (`d90`, `d60`, `d30`, `expired`), grouped per shop per window |
+| `VERIFICATION_DUE` | Shop owner + active employees | Every 15 min cron during `shop.settings.operatingHours` when `isDue` and no draft exists |
+| `VERIFICATION_PENDING_APPROVAL` | Shop owner only | Employee submits a verification |
+| `VERIFICATION_APPROVED` / `VERIFICATION_REJECTED` | Verification starter | Owner approves or rejects a verification |
+
+### State-change & reliability rules
+
+- **Database first**: notifications are saved to MongoDB before socket emission; offline users see them on next login.
+- **State-change only**: `ShopMedicineSettings.lowStockAlertActive` and `ExpiryAlertState.lastWindowAlerted` ensure alerts fire only on state transitions.
+- **Failure isolation**: alert failures never fail or roll back sales, inventory adjustments, or verification approvals.
+
+### Socket.IO auth & rooms
+
+- Clients authenticate via `auth: { token }` in the Socket.IO handshake (never in URLs).
+- On connect, sockets join `user:<userId>` and `shop:<shopId>` for accessible shops (`canAccessShop`). Client-sent `join` requests are validated with `canAccessShop`. Connections are capped at 5 per user, and deactivated employees are immediately disconnected.
+
+### Scheduled jobs & deployment note
+
+- Jobs (`expiry` daily at `08:00` IST, `verification-due` every 15 minutes) use `JobLock` in MongoDB so multi-instance deployments run each tick once.
+- Set `ENABLE_JOBS=false` to disable cron jobs (jobs are always disabled when `NODE_ENV=test`).
+- **Deployment note**: Free hosting tiers (such as Render free) put idle servers to sleep, so `node-cron` jobs and Socket.IO connections will not run while asleep. Use an always-on host, an external scheduler calling `POST /api/v1/admin/jobs/:name/run` (with `ALLOW_MANUAL_JOBS=true`), or accept that alerts for that period are generated on the next wake-up. SMS/email/push delivery is deferred to a later phase.
 
 ## Phase 4: catalogue and stock
 

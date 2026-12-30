@@ -3,6 +3,7 @@ import User from '../models/User.js';
 import ApiError from '../utils/ApiError.js';
 import { ROLES } from '../utils/constants.js';
 import { canAccessShop } from './shopAccessService.js';
+import { disconnectUser } from '../sockets/socketService.js';
 
 const cleanUser = (user) => user.toJSON ? user.toJSON() : user;
 const pageResult = async (query, page = 1, limit = 20) => {
@@ -22,7 +23,19 @@ export const listShops = async (user, filters) => {
 };
 export const updateShop = async (shop, user, payload) => {
   const allowed = user.role === ROLES.SUPER_ADMIN ? ['shopName', 'registrationNumber', 'address', 'phone', 'settings', 'ownerId', 'isActive'] : ['shopName', 'address', 'phone', 'settings'];
-  for (const key of allowed) if (payload[key] !== undefined) shop[key] = payload[key];
+  for (const key of allowed) {
+    if (payload[key] === undefined) continue;
+    if (key === 'settings' && payload.settings && typeof payload.settings === 'object') {
+      const current = shop.settings?.toObject ? shop.settings.toObject() : { ...(shop.settings || {}) };
+      const nextSettings = { ...current, ...payload.settings };
+      if (payload.settings.operatingHours) {
+        nextSettings.operatingHours = { ...(current.operatingHours || {}), ...payload.settings.operatingHours };
+      }
+      shop.settings = nextSettings;
+    } else {
+      shop[key] = payload[key];
+    }
+  }
   await shop.save();
   return shop.populate('ownerId', 'name email phone');
 };
@@ -37,8 +50,11 @@ export const listEmployees = async (shop) => User.find({ role: ROLES.EMPLOYEE, s
 export const updateEmployee = async (shop, userId, payload) => {
   const employee = await User.findOne(employeeFilter(shop, userId));
   if (!employee) throw new ApiError(404, 'Employee not found in this shop');
+  const wasActive = employee.isActive;
   for (const key of ['name', 'phone', 'isActive']) if (payload[key] !== undefined) employee[key] = payload[key];
-  await employee.save(); return cleanUser(employee);
+  await employee.save();
+  if (wasActive && employee.isActive === false) disconnectUser(String(employee._id));
+  return cleanUser(employee);
 };
 export const assignAgent = async (shop, agentId) => {
   const agent = await User.findOne({ _id: agentId, role: ROLES.AGENT, isActive: true });
@@ -48,6 +64,7 @@ export const assignAgent = async (shop, agentId) => {
 };
 export const removeAgent = async (shop, agentId) => {
   await Shop.updateOne({ _id: shop._id }, { $pull: { assignedAgents: agentId } });
+  disconnectUser(String(agentId));
 };
 export const listAgents = async (shop) => (await Shop.findById(shop._id).populate('assignedAgents', 'name email phone')).assignedAgents;
 export const listSelectableUsers = async ({ role, page = 1, limit = 20 }) => pageResult(User.find({ role }).select('name email phone role isActive').sort({ name: 1 }), page, limit);

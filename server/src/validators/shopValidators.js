@@ -2,11 +2,23 @@ import { body, param, query } from 'express-validator';
 import { ROLES } from '../utils/constants.js';
 const objectId = (value) => /^[a-f\d]{24}$/i.test(value);
 const phone = /^((\+91)?[6-9]\d{9})$/;
+const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
 const fields = [
   body('shopName').optional().isString().trim().notEmpty(), body('registrationNumber').optional().isString().trim(),
   body('address').optional().isObject(), body('address.line1').optional().isString().trim(), body('address.line2').optional().isString().trim(), body('address.city').optional().isString().trim(), body('address.state').optional().isString().trim(), body('address.pincode').optional().matches(/^\d{6}$/),
   body('phone').optional().matches(phone).withMessage('Phone must be a valid Indian mobile number'),
   body('settings').optional().isObject(), body('settings.verificationIntervalHours').optional().isNumeric(), body('settings.timezone').optional().isString().trim(),
+  body('settings.operatingHours').optional().isObject(),
+  body('settings.operatingHours.start').optional().matches(hhmm).withMessage('Operating hours start must be HH:MM'),
+  body('settings.operatingHours.end').optional().matches(hhmm).withMessage('Operating hours end must be HH:MM'),
+  body('settings.operatingHours').optional().custom((val, { req }) => {
+    const start = val?.start ?? req.shop?.settings?.operatingHours?.start ?? '09:00';
+    const end = val?.end ?? req.shop?.settings?.operatingHours?.end ?? '21:00';
+    if (hhmm.test(start) && hhmm.test(end) && start >= end) {
+      throw new Error('Operating hours start must be before end');
+    }
+    return true;
+  }),
 ];
 export const shopIdValidation = [param('id').custom(objectId).withMessage('Invalid shop id')];
 export const createShopValidation = [body('shopName').isString().trim().notEmpty(), body('ownerId').custom(objectId).withMessage('Invalid owner id'), ...fields];

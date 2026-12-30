@@ -1,1 +1,10 @@
-import AppRoutes from './routes/AppRoutes'; export default function App(){ return <AppRoutes/>; }
+import AppRoutes from './routes/AppRoutes';
+import { SocketProvider } from './context/SocketContext';
+
+export default function App() {
+  return (
+    <SocketProvider>
+      <AppRoutes />
+    </SocketProvider>
+  );
+}
