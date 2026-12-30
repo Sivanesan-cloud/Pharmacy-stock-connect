@@ -4,6 +4,7 @@ import ApiError from '../utils/ApiError.js';
 import { ROLES } from '../utils/constants.js';
 import { canAccessShop } from './shopAccessService.js';
 import { disconnectUser } from '../sockets/socketService.js';
+import { logAudit } from './auditService.js';
 
 const cleanUser = (user) => user.toJSON ? user.toJSON() : user;
 const pageResult = async (query, page = 1, limit = 20) => {
@@ -21,8 +22,9 @@ export const listShops = async (user, filters) => {
   if (filters.search) query.$or = [{ shopName: { $regex: filters.search, $options: 'i' } }, { 'address.city': { $regex: filters.search, $options: 'i' } }];
   return pageResult(Shop.find(query).populate('ownerId', 'name email phone').sort({ createdAt: -1 }), filters.page || 1, filters.limit || 20);
 };
-export const updateShop = async (shop, user, payload) => {
+export const updateShop = async (shop, user, payload, ip = null) => {
   const allowed = user.role === ROLES.SUPER_ADMIN ? ['shopName', 'registrationNumber', 'address', 'phone', 'settings', 'ownerId', 'isActive'] : ['shopName', 'address', 'phone', 'settings'];
+  const beforeSettings = shop.settings?.toObject ? shop.settings.toObject() : { ...(shop.settings || {}) };
   for (const key of allowed) {
     if (payload[key] === undefined) continue;
     if (key === 'settings' && payload.settings && typeof payload.settings === 'object') {
@@ -37,22 +39,29 @@ export const updateShop = async (shop, user, payload) => {
     }
   }
   await shop.save();
+  if (payload.settings !== undefined) {
+    await logAudit({ actorId: user._id, actorRole: user.role, action: 'SHOP_SETTINGS_UPDATED', entityType: 'Shop', entityId: shop._id, shopId: shop._id, before: beforeSettings, after: shop.settings?.toObject ? shop.settings.toObject() : shop.settings, ip }).catch(() => {});
+  }
   return shop.populate('ownerId', 'name email phone');
 };
 export const setShopStatus = async (shop, isActive) => { shop.isActive = isActive; await shop.save(); return shop; };
-export const createEmployee = async (shop, payload) => {
+export const createEmployee = async (shop, payload, actor = null, ip = null) => {
   if (await User.exists({ email: payload.email })) throw new ApiError(409, 'A user with this email already exists');
   const employee = await User.create({ ...payload, role: ROLES.EMPLOYEE, shopIds: [shop._id] });
+  await logAudit({ actorId: actor?._id || null, actorRole: actor?.role || 'system', action: 'USER_CREATED', entityType: 'User', entityId: employee._id, shopId: shop._id, after: { name: employee.name, email: employee.email, role: employee.role, isActive: employee.isActive }, ip }).catch(() => {});
   return cleanUser(employee);
 };
 const employeeFilter = (shop, userId) => ({ _id: userId, role: ROLES.EMPLOYEE, shopIds: shop._id });
 export const listEmployees = async (shop) => User.find({ role: ROLES.EMPLOYEE, shopIds: shop._id }).select('name email phone isActive shopIds createdAt');
-export const updateEmployee = async (shop, userId, payload) => {
+export const updateEmployee = async (shop, userId, payload, actor = null, ip = null) => {
   const employee = await User.findOne(employeeFilter(shop, userId));
   if (!employee) throw new ApiError(404, 'Employee not found in this shop');
   const wasActive = employee.isActive;
   for (const key of ['name', 'phone', 'isActive']) if (payload[key] !== undefined) employee[key] = payload[key];
   await employee.save();
+  if (wasActive !== employee.isActive) {
+    await logAudit({ actorId: actor?._id || null, actorRole: actor?.role || 'system', action: 'USER_STATUS_CHANGED', entityType: 'User', entityId: employee._id, shopId: shop._id, before: { isActive: wasActive }, after: { isActive: employee.isActive }, ip }).catch(() => {});
+  }
   if (wasActive && employee.isActive === false) disconnectUser(String(employee._id));
   return cleanUser(employee);
 };

@@ -9,6 +9,8 @@ import { ROLES } from '../utils/constants.js';
 import { endOfDayKolkata } from '../utils/dates.js';
 import { canAccessShop } from './shopAccessService.js';
 import { notifyShop, notifyUsers } from './notificationService.js';
+import { createOrderFromAcceptedQuotation } from './orderService.js';
+import { logAudit } from './auditService.js';
 
 const enforceExpiry = async (quotations) => {
   const now = new Date();
@@ -203,6 +205,7 @@ export const acceptQuotation = async (user, quotationId) => {
   try {
     let accepted;
     let updatedPr;
+    let createdOrder;
     let rejectedAgentIds = [];
 
     await session.withTransaction(async () => {
@@ -236,6 +239,21 @@ export const acceptQuotation = async (user, quotationId) => {
           { session }
         );
       }
+
+      createdOrder = await createOrderFromAcceptedQuotation(session, accepted, updatedPr);
+      await logAudit(
+        {
+          actorId: user._id,
+          actorRole: user.role,
+          action: 'QUOTATION_ACCEPTED',
+          entityType: 'Quotation',
+          entityId: accepted._id,
+          shopId: accepted.shopId,
+          before: { status: 'submitted' },
+          after: { status: 'accepted', orderId: createdOrder?._id },
+        },
+        session
+      );
     });
 
     try {
@@ -257,11 +275,21 @@ export const acceptQuotation = async (user, quotationId) => {
           data: { purchaseRequestId: String(updatedPr._id) },
         });
       }
+      if (createdOrder) {
+        await notifyUsers([createdOrder.distributorId], {
+          shopId: createdOrder.shopId,
+          type: 'ORDER_PLACED',
+          severity: 'info',
+          title: 'New purchase order',
+          message: `Order ${createdOrder.orderNumber} has been placed.`,
+          data: { orderId: String(createdOrder._id), orderNumber: createdOrder.orderNumber },
+        });
+      }
     } catch (error) {
       console.error('Post-accept quotation notification error:', error.message);
     }
 
-    return { quotation: accepted, purchaseRequest: updatedPr };
+    return { quotation: accepted, purchaseRequest: updatedPr, order: createdOrder };
   } finally {
     await session.endSession();
   }

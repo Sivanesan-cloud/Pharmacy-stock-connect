@@ -134,7 +134,32 @@ Phase 8 adds owner/super-admin purchase requests (`PR-<FY>-000001`) and agent qu
 | `GET /purchase-requests/:id` | Owner, super admin, or selected active agent (stock fields stripped for agents) |
 | `PATCH /users/:id/distributor` | Super admin |
 
-Quotations store integer paise and compute GST (`Medicine.gstRatePercent`) and totals server-side. Revisions supersede earlier `submitted` quotes from the same agent; expired quotations (`validUntil` end-of-day in `Asia/Kolkata`) cannot be accepted. Purchase orders, dispatch, goods receipt, payments, and reports remain deferred to later phases.
+Quotations store integer paise and compute GST (`Medicine.gstRatePercent`) and totals server-side. Revisions supersede earlier `submitted` quotes from the same agent; expired quotations (`validUntil` end-of-day in `Asia/Kolkata`) cannot be accepted.
+
+## Phase 9: distributor orders, dispatch, and delivery receipt
+
+Phase 9 turns accepted quotations into `PurchaseOrder` records (`PO-<FY>-000001`), tracks distributor `Shipment` dispatches, and records `GoodsReceipt` deliveries. Stock and `PURCHASE` ledger rows update **only** when the owner or super admin confirms a receipt in a single MongoDB transaction.
+
+| Endpoint | Access |
+| --- | --- |
+| `GET /orders/shop/:shopId`, `GET /orders/:id/receipts`, `POST /shipments/:id/receipts` | Owner, super admin, employee |
+| `GET /distributor/orders`, `POST /orders/:id/shipments` | Distributor (own orders only) |
+| `GET /orders/:id` | Scoped owner, super admin, employee, or owning distributor |
+| `POST /receipts/:id/confirm`, `POST /receipts/:id/reject`, `POST /orders/:id/cancel`, `POST /orders/:id/close` | Owner, super admin |
+
+Run `node scripts/backfillOrders.js` in `server/` to idempotently create orders for any quotations accepted prior to Phase 9.
+
+## Phase 10: reports, audit logs, and deployment
+
+Phase 10 adds append-only `AuditLog` tracking, 7 aggregation reports with formula-safe CSV export, and production deployment preparation.
+
+| Endpoint | Access |
+| --- | --- |
+| `GET /audit-logs` (`?shopId=&action=&entityType=&from=&to=&page=&limit=`) | Owner (own shops), super admin (all) |
+| `GET /reports/sales`, `/gst`, `/medicine-movement`, `/stock-valuation`, `/write-offs`, `/verification-discrepancies`, `/purchasing` (`?format=json\|csv`) | Owner (own shops), super admin (all) |
+| `GET /health` | Public (returns `200` when DB connected, `503` when degraded) |
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for production setup (Atlas, HTTPS, CORS, single always-on instance, admin seeding, rollback) and [MANUAL_TEST_CHECKLIST.md](MANUAL_TEST_CHECKLIST.md) for end-to-end verification. The Flutter mobile app remains deferred.
 
 ## Phase 4: catalogue and stock
 

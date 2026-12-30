@@ -37,6 +37,19 @@ const destinationFor = (notification, role) => {
     case 'QUOTATION_ACCEPTED':
     case 'QUOTATION_REJECTED':
       return role === 'agent' ? '/agent/quotations' : '/notifications';
+    case 'ORDER_PLACED':
+    case 'ORDER_CANCELLED':
+    case 'ORDER_CLOSED':
+      return role === 'distributor' && notification.data?.orderId
+        ? `/distributor/orders/${notification.data.orderId}`
+        : '/distributor/orders';
+    case 'SHIPMENT_DISPATCHED':
+    case 'RECEIPT_PENDING_CONFIRMATION':
+    case 'RECEIPT_CONFIRMED':
+    case 'RECEIPT_REJECTED':
+      return canSeeStock && notification.data?.orderId
+        ? `/${prefix}/orders/${notification.data.orderId}`
+        : '/notifications';
     default:
       return '/notifications';
   }

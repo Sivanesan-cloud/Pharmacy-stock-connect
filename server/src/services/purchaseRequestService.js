@@ -10,6 +10,7 @@ import { financialYear } from '../utils/dates.js';
 import { canAccessShop } from './shopAccessService.js';
 import { lowStock } from './inventoryService.js';
 import { notifyUsers } from './notificationService.js';
+import { logAudit } from './auditService.js';
 
 const getAccessibleShopOr404 = async (user, shopId) => {
   const shop = await Shop.findById(shopId);
@@ -259,6 +260,17 @@ export const approvePurchaseRequest = async (user, id, { agentIds } = {}) => {
     { new: true }
   );
   if (!updated) throw new ApiError(409, 'Only draft purchase requests can be approved');
+
+  await logAudit({
+    actorId: user._id,
+    actorRole: user.role,
+    action: 'PURCHASE_REQUEST_APPROVED',
+    entityType: 'PurchaseRequest',
+    entityId: updated._id,
+    shopId: updated.shopId,
+    before: { status: 'draft' },
+    after: { status: 'approved', agentIds: updated.agentIds.map(String) },
+  }).catch(() => {});
 
   try {
     await notifyUsers(updated.agentIds, {
