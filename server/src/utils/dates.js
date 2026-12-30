@@ -6,6 +6,7 @@ export const startOfTodayKolkata = () => {
 export const isExpired = (date) => new Date(date) < startOfTodayKolkata();
 export const daysToExpiry = (date) => Math.floor((new Date(date) - startOfTodayKolkata()) / 86400000);
 export const todayKolkataDateString = (date = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+export const endOfDayKolkata = (date) => new Date(`${todayKolkataDateString(new Date(date))}T23:59:59.999+05:30`);
 export const isWithinOperatingHours = (operatingHours, now = new Date()) => {
   const startStr = operatingHours?.start || '09:00';
   const endStr = operatingHours?.end || '21:00';

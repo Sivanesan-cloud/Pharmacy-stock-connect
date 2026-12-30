@@ -13,3 +13,4 @@ export const updateEmployee = (id, userId, payload) => unwrap(api.patch(`/shops/
 export const listAgents = (id) => unwrap(api.get(`/shops/${id}/agents`));
 export const assignAgent = (id, agentId) => unwrap(api.post(`/shops/${id}/agents`, { agentId }));
 export const removeAgent = (id, agentId) => unwrap(api.delete(`/shops/${id}/agents/${agentId}`));
+export const linkAgentDistributor = (agentId, distributorId) => unwrap(api.patch(`/users/${agentId}/distributor`, { distributorId }));

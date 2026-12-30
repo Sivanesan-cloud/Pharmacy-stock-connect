@@ -25,6 +25,18 @@ const destinationFor = (notification, role) => {
     case 'VERIFICATION_REJECTED':
       if (canSeeStock) return verifId ? `/${prefix}/verification/${verifId}` : `/${prefix}/verification`;
       return '/notifications';
+    case 'PURCHASE_REQUEST_APPROVED':
+    case 'PURCHASE_REQUEST_CANCELLED':
+      return role === 'agent' && notification.data?.purchaseRequestId
+        ? `/agent/requests/${notification.data.purchaseRequestId}`
+        : '/agent/requests';
+    case 'QUOTATION_SUBMITTED':
+      return role === 'owner' && notification.data?.purchaseRequestId
+        ? `/owner/purchase-requests/${notification.data.purchaseRequestId}`
+        : '/owner/purchase-requests';
+    case 'QUOTATION_ACCEPTED':
+    case 'QUOTATION_REJECTED':
+      return role === 'agent' ? '/agent/quotations' : '/notifications';
     default:
       return '/notifications';
   }

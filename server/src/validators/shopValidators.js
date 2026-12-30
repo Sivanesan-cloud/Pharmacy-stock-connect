@@ -29,4 +29,5 @@ export const employeeValidation = [shopIdValidation, body('name').isString().tri
 export const employeeUpdateValidation = [shopIdValidation, param('userId').custom(objectId).withMessage('Invalid user id'), body('name').optional().isString().trim().notEmpty(), body('phone').optional().matches(phone), body('isActive').optional().isBoolean().toBoolean()];
 export const agentValidation = [shopIdValidation, body('agentId').custom(objectId).withMessage('Invalid agent id')];
 export const agentParamValidation = [shopIdValidation, param('agentId').custom(objectId).withMessage('Invalid agent id')];
-export const usersValidation = [query('role').isIn([ROLES.OWNER, ROLES.AGENT]), query('page').optional().isInt({ min: 1 }).toInt(), query('limit').optional().isInt({ min: 1, max: 100 }).toInt()];
+export const usersValidation = [query('role').isIn([ROLES.OWNER, ROLES.AGENT, ROLES.DISTRIBUTOR]), query('page').optional().isInt({ min: 1 }).toInt(), query('limit').optional().isInt({ min: 1, max: 100 }).toInt()];
+export const linkDistributorValidation = [param('id').custom(objectId).withMessage('Invalid user id'), body('distributorId').custom(objectId).withMessage('Invalid distributor id')];

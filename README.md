@@ -121,6 +121,21 @@ All endpoints are under `/api/v1` and require authentication. Users can only rea
 - Set `ENABLE_JOBS=false` to disable cron jobs (jobs are always disabled when `NODE_ENV=test`).
 - **Deployment note**: Free hosting tiers (such as Render free) put idle servers to sleep, so `node-cron` jobs and Socket.IO connections will not run while asleep. Use an always-on host, an external scheduler calling `POST /api/v1/admin/jobs/:name/run` (with `ALLOW_MANUAL_JOBS=true`), or accept that alerts for that period are generated on the next wake-up. SMS/email/push delivery is deferred to a later phase.
 
+## Phase 8: purchase requests and agent quotations
+
+Phase 8 adds owner/super-admin purchase requests (`PR-<FY>-000001`) and agent quotations. Phase 8 never modifies inventory or `StockTransaction` ledger rows.
+
+| Endpoint | Access |
+| --- | --- |
+| `POST /purchase-requests`, `GET /purchase-requests/shop/:shopId`, `PATCH /purchase-requests/:id` | Owner, super admin |
+| `POST /purchase-requests/:id/approve`, `POST /purchase-requests/:id/cancel` | Owner, super admin |
+| `GET /purchase-requests/:id/quotations`, `POST /quotations/:id/accept`, `POST /quotations/:id/reject` | Owner, super admin |
+| `GET /agent/purchase-requests`, `POST /purchase-requests/:id/quotations`, `GET /agent/quotations` | Assigned active agent (linked to active distributor) |
+| `GET /purchase-requests/:id` | Owner, super admin, or selected active agent (stock fields stripped for agents) |
+| `PATCH /users/:id/distributor` | Super admin |
+
+Quotations store integer paise and compute GST (`Medicine.gstRatePercent`) and totals server-side. Revisions supersede earlier `submitted` quotes from the same agent; expired quotations (`validUntil` end-of-day in `Asia/Kolkata`) cannot be accepted. Purchase orders, dispatch, goods receipt, payments, and reports remain deferred to later phases.
+
 ## Phase 4: catalogue and stock
 
 `/api/v1/medicines` provides the global medicine catalogue (owners and super admins write; employees and agents can read). Shop-scoped inventory is under `/api/v1/inventory`: batches, low-stock, expiring, ledger and settings all require shop access. Money is always integer paise at the API boundary. Stock is held only in batches; minimum/target thresholds are per shop and medicine, aggregating non-expired batches. Every quantity change appends a signed ledger row (`+` adds stock, `-` removes it); the ledger is read-only. Employees may read inventory only—stock corrections are owner adjustments now and Phase 6 verification later.

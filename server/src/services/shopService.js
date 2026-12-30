@@ -67,5 +67,16 @@ export const removeAgent = async (shop, agentId) => {
   disconnectUser(String(agentId));
 };
 export const listAgents = async (shop) => (await Shop.findById(shop._id).populate('assignedAgents', 'name email phone')).assignedAgents;
-export const listSelectableUsers = async ({ role, page = 1, limit = 20 }) => pageResult(User.find({ role }).select('name email phone role isActive').sort({ name: 1 }), page, limit);
+export const listSelectableUsers = async ({ role, page = 1, limit = 20 }) => pageResult(User.find({ role }).select('name email phone role isActive distributorId').sort({ name: 1 }), page, limit);
+export const linkAgentDistributor = async (agentId, distributorId) => {
+  const [agent, distributor] = await Promise.all([
+    User.findOne({ _id: agentId, role: ROLES.AGENT, isActive: true }),
+    User.findOne({ _id: distributorId, role: ROLES.DISTRIBUTOR, isActive: true }),
+  ]);
+  if (!agent) throw new ApiError(404, 'Active agent not found');
+  if (!distributor) throw new ApiError(400, 'Distributor must be an active user with role distributor');
+  agent.distributorId = distributor._id;
+  await agent.save();
+  return cleanUser(agent);
+};
 export const mayManageShop = (user, shop) => user.role === ROLES.SUPER_ADMIN || (user.role === ROLES.OWNER && canAccessShop(user, shop));
