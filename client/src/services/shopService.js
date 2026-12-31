@@ -11,6 +11,7 @@ export const listEmployees = (id) => unwrap(api.get(`/shops/${id}/employees`));
 export const createEmployee = (id, payload) => unwrap(api.post(`/shops/${id}/employees`, payload));
 export const updateEmployee = (id, userId, payload) => unwrap(api.patch(`/shops/${id}/employees/${userId}`, payload));
 export const listAgents = (id) => unwrap(api.get(`/shops/${id}/agents`));
+export const listAvailableAgents = (id) => unwrap(api.get(`/shops/${id}/available-agents`));
 export const assignAgent = (id, agentId) => unwrap(api.post(`/shops/${id}/agents`, { agentId }));
 export const removeAgent = (id, agentId) => unwrap(api.delete(`/shops/${id}/agents/${agentId}`));
 export const linkAgentDistributor = (agentId, distributorId) => unwrap(api.patch(`/users/${agentId}/distributor`, { distributorId }));

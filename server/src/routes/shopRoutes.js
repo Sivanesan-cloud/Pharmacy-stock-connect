@@ -17,4 +17,5 @@ router.patch('/:id/employees/:userId', employeeUpdateValidation, validate, requi
 router.post('/:id/agents', agentValidation, validate, requireShopAccess(), controller.assignAgent);
 router.delete('/:id/agents/:agentId', agentParamValidation, validate, requireShopAccess(), controller.removeAgent);
 router.get('/:id/agents', shopIdValidation, validate, requireShopAccess(), controller.listAgents);
+router.get('/:id/available-agents', shopIdValidation, validate, requireShopAccess(), controller.listAvailableAgents);
 export default router;

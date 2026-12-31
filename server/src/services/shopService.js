@@ -100,6 +100,7 @@ export const removeAgent = async (shop, agentId) => {
   disconnectUser(String(agentId));
 };
 export const listAgents = async (shop) => (await Shop.findById(shop._id).populate('assignedAgents', 'name email phone')).assignedAgents;
+export const listAvailableAgents = async (shop) => User.find({ role: ROLES.AGENT, isActive: true, _id: { $nin: shop.assignedAgents } }).select('name email phone role').sort({ name: 1 });
 export const listSelectableUsers = async ({ role, search, isActive, page = 1, limit = 20 }) => {
   const filter = { role };
   if (isActive !== undefined) filter.isActive = isActive;

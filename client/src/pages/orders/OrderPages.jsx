@@ -31,7 +31,7 @@ export function OrdersListPage({ distributor = false }) {
   useEffect(() => {
     if (distributor) return;
     shops
-      .listShops()
+      .listShops({ limit: 100 })
       .then((d) => {
         setShopList(d.items || []);
         if (d.items?.[0]) setShopId(d.items[0]._id);

@@ -33,7 +33,7 @@ export function PurchaseRequestsPage() {
   const [qty, setQty] = useState(10);
 
   useEffect(() => {
-    shops.listShops().then((d) => {
+    shops.listShops({ limit: 100 }).then((d) => {
       setShopList(d.items || []);
       if (d.items?.[0]) setShopId(d.items[0]._id);
     }).catch((e) => setError(fail(e)));

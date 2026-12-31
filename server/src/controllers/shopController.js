@@ -13,3 +13,4 @@ export const updateEmployee = asyncHandler(async (req, res) => { manager(req); r
 export const assignAgent = asyncHandler(async (req, res) => { manager(req); res.json({ success: true, data: { shop: await service.assignAgent(req.shop, req.body.agentId) } }); });
 export const removeAgent = asyncHandler(async (req, res) => { manager(req); await service.removeAgent(req.shop, req.params.agentId); res.json({ success: true, message: 'Agent removed' }); });
 export const listAgents = asyncHandler(async (req, res) => { manager(req); res.json({ success: true, data: { agents: await service.listAgents(req.shop) } }); });
+export const listAvailableAgents = asyncHandler(async (req, res) => { manager(req); res.json({ success: true, data: { agents: await service.listAvailableAgents(req.shop) } }); });
