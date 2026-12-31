@@ -25,6 +25,7 @@ export default function ReportsPage() {
   const [shopId, setShopId] = useState('');
   const [reportType, setReportType] = useState('sales');
   const [groupBy, setGroupBy] = useState('day');
+  const [tableSearch, setTableSearch] = useState('');
   const [page, setPage] = useState(1);
   const [from, setFrom] = useState(defaultFrom);
   const [to, setTo] = useState(defaultTo);
@@ -32,8 +33,14 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const searchRows = (rows) => {
+    const needle = tableSearch.trim().toLowerCase();
+    if (!needle) return rows;
+    return rows.filter((row) => Object.values(row).some((value) => String(value ?? '').toLowerCase().includes(needle)));
+  };
+
   useEffect(() => {
-    shopsApi.listShops().then((d) => setShops(d.items || [])).catch(() => {});
+    shopsApi.listShops({ limit: 100 }).then((d) => setShops(d.items || [])).catch(() => {});
   }, []);
 
   const load = useCallback(async () => {
@@ -96,6 +103,10 @@ export default function ReportsPage() {
 
       <div className="surface print:hidden flex flex-wrap items-end gap-3 p-4">
         <label className="text-xs font-semibold text-slate-600">
+          Search report rows
+          <input type="search" className="mt-1 block min-h-10 rounded-lg border px-3 py-2 text-sm" placeholder="Medicine, employee, distributor…" value={tableSearch} onChange={(e) => setTableSearch(e.target.value)} />
+        </label>
+        <label className="text-xs font-semibold text-slate-600">
           Report
           <select className="mt-1 block rounded-lg border px-3 py-2 text-sm" value={reportType} onChange={(e) => { setPage(1); setReportType(e.target.value); }}>
             {REPORTS.map((r) => (
@@ -106,7 +117,7 @@ export default function ReportsPage() {
         <label className="text-xs font-semibold text-slate-600">
           Shop
           <select className="mt-1 block rounded-lg border px-3 py-2 text-sm" value={shopId} onChange={(e) => setShopId(e.target.value)}>
-            <option value="">All my shops</option>
+            <option value="">All shops</option>
             {shops.map((s) => (
               <option key={s._id} value={s._id}>{s.shopName}</option>
             ))}
@@ -169,11 +180,11 @@ export default function ReportsPage() {
                 <div className="grid gap-6 md:grid-cols-2">
                   <table className="w-full text-left text-sm">
                     <thead><tr><th>Payment</th><th>Invoices</th><th className="text-right">Total</th></tr></thead>
-                    <tbody>{(data.byPaymentMethod || []).map((r) => <tr key={r.paymentMethod} className="border-t"><td className="py-2 capitalize">{r.paymentMethod}</td><td>{r.invoiceCount}</td><td className="number text-right">{formatINR(r.grandTotalPaise)}</td></tr>)}</tbody>
+                    <tbody>{searchRows(data.byPaymentMethod || []).map((r) => <tr key={r.paymentMethod} className="border-t"><td className="py-2 capitalize">{r.paymentMethod}</td><td>{r.invoiceCount}</td><td className="number text-right">{formatINR(r.grandTotalPaise)}</td></tr>)}</tbody>
                   </table>
                   <table className="w-full text-left text-sm">
                     <thead><tr><th>Employee</th><th>Invoices</th><th className="text-right">Total</th></tr></thead>
-                    <tbody>{(data.byEmployee || []).map((r) => <tr key={r.employeeId} className="border-t"><td className="py-2">{r.employeeName}</td><td>{r.invoiceCount}</td><td className="number text-right">{formatINR(r.grandTotalPaise)}</td></tr>)}</tbody>
+                    <tbody>{searchRows(data.byEmployee || []).map((r) => <tr key={r.employeeId} className="border-t"><td className="py-2">{r.employeeName}</td><td>{r.invoiceCount}</td><td className="number text-right">{formatINR(r.grandTotalPaise)}</td></tr>)}</tbody>
                   </table>
                 </div>
               </section>
@@ -185,7 +196,7 @@ export default function ReportsPage() {
               <table className="w-full text-left text-sm">
                 <thead><tr><th>Rate</th><th>Taxable</th><th>CGST</th><th>SGST</th><th>Total GST</th><th className="text-right">Invoice Total</th></tr></thead>
                 <tbody>
-                  {(data.byRate || []).length ? data.byRate.map((r) => (
+                  {searchRows(data.byRate || []).length ? searchRows(data.byRate || []).map((r) => (
                     <tr key={r.gstRatePercent} className="border-t">
                       <td className="py-2">{r.gstRatePercent}%</td>
                       <td className="number">{formatINR(r.taxablePaise)}</td>
@@ -206,14 +217,14 @@ export default function ReportsPage() {
                 <h2 className="mb-3 font-bold text-slate-900">Top selling</h2>
                 <table className="w-full text-left text-sm">
                   <thead><tr><th>Medicine</th><th>Sold</th><th className="text-right">Revenue</th></tr></thead>
-                  <tbody>{(data.topSelling || []).map((r) => <tr key={r.medicineId} className="border-t"><td className="py-2">{r.medicineName}</td><td>{r.quantitySold}</td><td className="number text-right">{formatINR(r.revenuePaise)}</td></tr>)}</tbody>
+                  <tbody>{searchRows(data.topSelling || []).map((r) => <tr key={r.medicineId} className="border-t"><td className="py-2">{r.medicineName}</td><td>{r.quantitySold}</td><td className="number text-right">{formatINR(r.revenuePaise)}</td></tr>)}</tbody>
                 </table>
               </section>
               <section className="surface p-5">
                 <h2 className="mb-3 font-bold text-slate-900">Slow moving</h2>
                 <table className="w-full text-left text-sm">
                   <thead><tr><th>Medicine</th><th>In stock</th><th className="text-right">Sold</th></tr></thead>
-                  <tbody>{(data.slowMoving || []).map((r) => <tr key={r.medicineId} className="border-t"><td className="py-2">{r.medicineName}</td><td>{r.availableQuantity}</td><td className="text-right">{r.quantitySold}</td></tr>)}</tbody>
+                  <tbody>{searchRows(data.slowMoving || []).map((r) => <tr key={r.medicineId} className="border-t"><td className="py-2">{r.medicineName}</td><td>{r.availableQuantity}</td><td className="text-right">{r.quantitySold}</td></tr>)}</tbody>
                 </table>
               </section>
             </div>
@@ -241,7 +252,7 @@ export default function ReportsPage() {
               <p className="mb-3 text-sm font-semibold">Total write-off value: {formatINR(data.totalValuePaise || 0)}</p>
               <table className="w-full text-left text-sm">
                 <thead><tr><th>Type</th><th>Medicine</th><th>Batch</th><th>Qty</th><th className="text-right">Value</th></tr></thead>
-                <tbody>{(data.items || []).length ? data.items.map((r, i) => <tr key={i} className="border-t"><td className="py-2">{r.transactionType}</td><td>{r.medicineName}</td><td>{r.batchNumber}</td><td>{r.quantityWrittenOff}</td><td className="number text-right">{formatINR(r.writeOffValuePaise)}</td></tr>) : <tr><td colSpan="5" className="py-6 text-center text-slate-500">No write-offs in this range.</td></tr>}</tbody>
+                <tbody>{searchRows(data.items || []).length ? searchRows(data.items || []).map((r, i) => <tr key={r.transactionId || i} className="border-t"><td className="py-2">{r.transactionType}</td><td>{r.medicineName}</td><td>{r.batchNumber}</td><td>{r.quantityWrittenOff}</td><td className="number text-right">{formatINR(r.writeOffValuePaise)}</td></tr>) : <tr><td colSpan="5" className="py-6 text-center text-slate-500">No matching write-offs in this range.</td></tr>}</tbody>
               </table>
               <div className="print:hidden mt-4 flex items-center justify-between text-sm">
                 <span>{data.pagination?.total || 0} write-offs</span>
@@ -260,14 +271,14 @@ export default function ReportsPage() {
                 <h2 className="mb-3 font-bold text-slate-900">By medicine</h2>
                 <table className="w-full text-left text-sm">
                   <thead><tr><th>Medicine</th><th>Count</th><th>Net units</th><th className="text-right">Impact</th></tr></thead>
-                  <tbody>{(data.byMedicine || []).map((r) => <tr key={r.medicineId} className="border-t"><td className="py-2">{r.medicineName}</td><td>{r.varianceCount}</td><td>{r.netVarianceUnits}</td><td className="number text-right">{formatINR(r.netVarianceValuePaise)}</td></tr>)}</tbody>
+                  <tbody>{searchRows(data.byMedicine || []).map((r) => <tr key={r.medicineId} className="border-t"><td className="py-2">{r.medicineName}</td><td>{r.varianceCount}</td><td>{r.netVarianceUnits}</td><td className="number text-right">{formatINR(r.netVarianceValuePaise)}</td></tr>)}</tbody>
                 </table>
               </section>
               <section className="surface p-5">
                 <h2 className="mb-3 font-bold text-slate-900">By counter</h2>
                 <table className="w-full text-left text-sm">
                   <thead><tr><th>User</th><th>Count</th><th>Net units</th><th className="text-right">Impact</th></tr></thead>
-                  <tbody>{(data.byCounter || []).map((r) => <tr key={r.userId} className="border-t"><td className="py-2">{r.userName}</td><td>{r.varianceCount}</td><td>{r.netVarianceUnits}</td><td className="number text-right">{formatINR(r.netVarianceValuePaise)}</td></tr>)}</tbody>
+                  <tbody>{searchRows(data.byCounter || []).map((r) => <tr key={r.userId} className="border-t"><td className="py-2">{r.userName}</td><td>{r.varianceCount}</td><td>{r.netVarianceUnits}</td><td className="number text-right">{formatINR(r.netVarianceValuePaise)}</td></tr>)}</tbody>
                 </table>
               </section>
             </div>
@@ -277,7 +288,7 @@ export default function ReportsPage() {
             <section className="surface p-5">
               <table className="w-full text-left text-sm">
                 <thead><tr><th>Distributor</th><th>Orders</th><th>Ordered</th><th>Accepted</th><th>Rejected</th><th>Short</th><th>Avg delivery (h)</th></tr></thead>
-                <tbody>{(data.distributors || []).map((r) => <tr key={r.distributorId} className="border-t"><td className="py-2">{r.distributorName}</td><td>{r.orderCount}</td><td>{r.orderedQuantity}</td><td>{r.acceptedQuantity}</td><td>{r.rejectedQuantity}</td><td>{r.shortQuantity}</td><td>{r.avgDeliveryHours ?? '—'}</td></tr>)}</tbody>
+                <tbody>{searchRows(data.distributors || []).map((r) => <tr key={r.distributorId} className="border-t"><td className="py-2">{r.distributorName}</td><td>{r.orderCount}</td><td>{r.orderedQuantity}</td><td>{r.acceptedQuantity}</td><td>{r.rejectedQuantity}</td><td>{r.shortQuantity}</td><td>{r.avgDeliveryHours ?? '—'}</td></tr>)}</tbody>
               </table>
             </section>
           )}
@@ -287,14 +298,14 @@ export default function ReportsPage() {
               <h2 className="mb-3 font-bold text-slate-900">Distributor delivery performance</h2>
               <table className="w-full text-left text-sm">
                 <thead><tr><th>Distributor</th><th>Orders</th><th>Delivered</th><th>On-time</th><th>Average hours</th></tr></thead>
-                <tbody>{(data.distributors || []).length ? data.distributors.map((r) => <tr key={r.distributorId} className="border-t"><td className="py-2">{r.distributorName}</td><td>{r.orderCount}</td><td>{r.deliveredOrderCount}</td><td>{r.onTimeDeliveryCount}</td><td>{r.avgDeliveryHours ?? '—'}</td></tr>) : <tr><td colSpan="5" className="py-6 text-center text-slate-500">No distributor deliveries in this range.</td></tr>}</tbody>
+                <tbody>{searchRows(data.distributors || []).length ? searchRows(data.distributors || []).map((r) => <tr key={r.distributorId} className="border-t"><td className="py-2">{r.distributorName}</td><td>{r.orderCount}</td><td>{r.deliveredOrderCount}</td><td>{r.onTimeDeliveryCount}</td><td>{r.avgDeliveryHours ?? '—'}</td></tr>) : <tr><td colSpan="5" className="py-6 text-center text-slate-500">No matching distributor deliveries in this range.</td></tr>}</tbody>
               </table>
             </section>
             <section className="surface overflow-x-auto p-5">
               <h2 className="mb-3 font-bold text-slate-900">Purchase history</h2>
               <table className="w-full text-left text-sm">
                 <thead><tr><th>Order</th><th>Distributor</th><th>Status</th><th>Units ordered</th><th>Units accepted</th><th>Expected delivery</th><th>First confirmed receipt</th></tr></thead>
-                <tbody>{(data.orders.items || []).length ? data.orders.items.map((r) => <tr key={r.orderId} className="border-t"><td className="py-2">{r.orderNumber}</td><td>{r.distributorName}</td><td>{r.status}</td><td>{r.orderedQuantity}</td><td>{r.acceptedQuantity}</td><td>{r.expectedDeliveryDate ? new Date(r.expectedDeliveryDate).toLocaleDateString() : '—'}</td><td>{r.firstReceiptAt ? new Date(r.firstReceiptAt).toLocaleDateString() : '—'}</td></tr>) : <tr><td colSpan="7" className="py-6 text-center text-slate-500">No purchase history in this range.</td></tr>}</tbody>
+                <tbody>{searchRows(data.orders.items || []).length ? searchRows(data.orders.items || []).map((r) => <tr key={r.orderId} className="border-t"><td className="py-2">{r.orderNumber}</td><td>{r.distributorName}</td><td>{r.status}</td><td>{r.orderedQuantity}</td><td>{r.acceptedQuantity}</td><td>{r.expectedDeliveryDate ? new Date(r.expectedDeliveryDate).toLocaleDateString() : '—'}</td><td>{r.firstReceiptAt ? new Date(r.firstReceiptAt).toLocaleDateString() : '—'}</td></tr>) : <tr><td colSpan="7" className="py-6 text-center text-slate-500">No matching purchase history in this range.</td></tr>}</tbody>
               </table>
               <div className="print:hidden mt-4 flex items-center justify-between text-sm">
                 <span>{data.orders.pagination?.total || 0} orders</span>
